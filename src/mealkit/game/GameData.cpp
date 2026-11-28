@@ -5,6 +5,8 @@
 #include "mealkit/data/Tables.h"
 #include "mealkit/platform/Paths.h"
 
+#include <algorithm>
+
 namespace mealkit::game {
 
 std::string loadTuning(const reflect::TypeInfo& type, void* data, const std::string& path) {
@@ -107,7 +109,22 @@ bool loadMatchData(const GameTypes& types, const MatchDataOptions& options, asse
     parts[static_cast<u32>(session::ContentPart::Tuning)] = tuningHash.value;
     parts[static_cast<u32>(session::ContentPart::Project)] = projectHash.value;
     parts[static_cast<u32>(session::ContentPart::Tables)] = tablesHash.value;
+    parts[static_cast<u32>(session::ContentPart::Dialogue)] = hashSimFiles();
     return true;
+}
+
+u64 hashSimFiles() {
+    Hasher h;
+    for (const char* kind : kSimFileFolders)
+        for (const AssetFile& f : listAssetFiles(kind, nullptr)) {
+            std::string text;
+            readTextFile(f.path, text);
+            text.erase(std::remove(text.begin(), text.end(), '\r'), text.end()); // same hash for CRLF and LF checkouts
+            h.bytes(f.asset.data(), f.asset.size());
+            h.add(static_cast<u64>(text.size()));
+            h.bytes(text.data(), text.size());
+        }
+    return h.value;
 }
 
 u64 contentHash(const scene::Scene& scene, asset::ModelCache& models, const scene::TypeList* gameTypes,
@@ -121,6 +138,7 @@ u64 contentHash(const scene::Scene& scene, asset::ModelCache& models, const scen
     if (gameProject.type && gameProject.data)
         reflect::hashStruct(*gameProject.type, gameProject.data, h, reflect::kFieldView);
     if (tables) data::hashTables(*tables, h);
+    h.add(hashSimFiles());
     return h.value;
 }
 

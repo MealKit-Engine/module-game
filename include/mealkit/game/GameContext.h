@@ -57,7 +57,7 @@ struct GameContext {
 #if MEALKIT_HAS_AUDIO
     audio::Engine& audio; // sound event playback (mealkit/audio/Audio.h). Without a device, calls do nothing. Absent in builds without the audio module
 #endif
-    feedback::Player& feedback; // event → feedback table (mealkit/feedback/Feedback.h): trigger per tick event, camera shake, hitstop
+    feedback::Player& feedback; // event → feedback (assets/game.feedback, mealkit/feedback/Feedback.h): trigger per tick event, camera shake, hitstop
     // Input actions (mealkit/input/Actions.h, assets/input.bindings): read like actions.axis2("move") without looking at keys directly.
     // The engine updates them every frame before update (devices not allowed are in released state). window.input() is for engine/debug keys only.
     input::Actions& actions;

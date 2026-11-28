@@ -8,7 +8,7 @@
 // What goes in: the start scene, the project's `scenes` and `packInclude` (files or folders), and every data file the engine opens by
 // fixed name or folder (tables, tuning, input bindings, sound events, feedback, effects, UI, strings, fonts). From there references are
 // followed: any word in a text asset that is the path of an existing asset (scene → models, prefabs, terrain, HDRI, probes; sounds.events
-// → clips; .ui → images; cutscenes.table → camera glTF). Only what's reached is packed; there's no "whole folder" like Unity's Resources.
+// → clips; .ui → images; .cutscene → camera glTF). Only what's reached is packed; there's no "whole folder" like Unity's Resources.
 // The project's `packFolders` (folders outside assets/ the game reads itself) go in whole, and assets their text files name are reached.
 // String literals in the game's source code that name an existing asset the cook didn't reach are warned about (add them to packInclude).
 //

@@ -444,7 +444,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
 #if MEALKIT_LIVE
     audio::addLiveService(liveServer, [&audio] { return &audio; }); // MkAudio: playback in the game, reload, status
 #endif
-    feedback::Player feedback(audio); // assets/feedback.table: tick events → sound/shake/flash/hitstop
+    feedback::Player feedback(audio); // assets/game.feedback: tick events → sound/shake/flash/hitstop
     const audio::Engine* audioStats = &audio;
 #else
     feedback::Player feedback; // built without the audio module: no sound
@@ -469,7 +469,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         c.limiter = &limiter;
         c.language = win.language;
         c.projectLanguage = project.settings.language;
-        c.bindingsUserFile = run.playerFiles ? userFolder(project.settings) + "/" + input::kBindingsTable : std::string();
+        c.bindingsUserFile = run.playerFiles ? userFolder(project.settings) + "/" + input::kBindingsFile : std::string();
         c.settingsFile = playerFiles ? userFolderPath + "/" + settings::kSettingsFile : std::string();
         c.viewTuningType = module.viewTuningType ? module.viewTuningType() : nullptr; // reread when the file changes
         c.viewTuningPath = run.viewTuningPath;

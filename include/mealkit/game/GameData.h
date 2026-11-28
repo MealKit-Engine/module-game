@@ -59,7 +59,7 @@ struct MatchDataOptions {
 };
 
 // Data needed for one match: the shipping exe, headless, editor play, and join windows all read it with the single loadMatchData.
-// The same function builds the content hash from the same seven things (scene, models, object kinds, tuning, project settings, game project settings, tables), so
+// The same function builds the content hash from the same eight things (scene, models, object kinds, tuning, project settings, game project settings, tables, simulation text files), so
 // peer hashes and input recordings don't diverge across run modes.
 struct MatchData {
     ProjectFile project;
@@ -73,8 +73,14 @@ struct MatchData {
 // On failure (the given scene file can't be read), logs and returns false. models reads the model files used for the hash (CPU data only is fine).
 bool loadMatchData(const GameTypes& types, const MatchDataOptions& options, asset::ModelCache& models, MatchData& out);
 
+// Kind folders whose files the simulation reads as text (source modules parse them, e.g. dialogue): every file in them is in the content hash
+inline constexpr const char* kSimFileFolders[] = {"dialogue"};
+// Hash of the files in kSimFileFolders (project and source modules, sorted paths, line endings ignored)
+u64 hashSimFiles();
+
 // Hash compared on connect: scene (parts affecting game results) + model files + tuning values
-// + project settings (engine ProjectSettings and game items that aren't MEALKIT_VIEW_FIELD) + simulation tables (MEALKIT_TABLE that aren't kTableView).
+// + project settings (engine ProjectSettings and game items that aren't MEALKIT_VIEW_FIELD) + simulation tables (MEALKIT_TABLE that aren't kTableView)
+// + simulation text files (hashSimFiles).
 u64 contentHash(const scene::Scene& scene, asset::ModelCache& models, const scene::TypeList* gameTypes,
                 const reflect::TypeInfo* tuningType, const void* tuning, reflect::View project = {},
                 reflect::View gameProject = {}, const reflect::TableList* tables = nullptr);
