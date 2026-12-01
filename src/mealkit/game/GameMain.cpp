@@ -556,6 +556,8 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
             MEALKIT_WARN("--crash-at: crashing on purpose at frame %u", frameCount);
             *static_cast<volatile int*>(nullptr) = 0;
         }
+        if (window.consumeWindowChange() && !renderer.setWindow(window.nativeHandle(), window.width(), window.height()))
+            MEALKIT_FATAL("Cannot draw to the new window (see log)");
         if (window.consumeResize()) renderer.resize(window.width(), window.height());
         if (matches.usesOnline() && input.keyPressed('I') && !front.ui().editingText()) matches.inviteFriends();
 
