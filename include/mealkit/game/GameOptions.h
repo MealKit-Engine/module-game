@@ -62,6 +62,7 @@ struct WindowOptions {
     u32 captureTick = 0;      // if 0, the last frame of --frames (menu screen capture)
     u32 frames = 0;           // draw this many and finish (out-of-match screen tests, same as the editor's --frames)
     std::vector<std::pair<u32, std::string>> uiPresses; // --ui-press: press the widget with this name on this frame (screen flow tests)
+    bool perfTitle = false;    // --perf-title: window title shows performance numbers in builds without the debug UI (QA, benchmarks)
     bool systemInfo = false;   // print only CPU/GPU info and finish
     bool mute = false;         // mute sound (when opening multiple windows in automated tests)
     bool debugUi = false;      // start with the debug UI (F1) on (dev builds)

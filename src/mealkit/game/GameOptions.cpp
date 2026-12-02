@@ -71,6 +71,7 @@ void printGameUsage(const char* name, bool headless) {
                 "  --bot                  drive the local player with scripted input\n"
                 "  --rewind-test          record inputs and snapshots, rewind and replay at the exit tick\n"
                 "  --capture <png> [tick] save a screenshot after the given tick (no tick: the last of --frames)\n"
+                "  --perf-title           show performance numbers in the window title (dev builds always do)\n"
                 "  --frames <n>           draw n frames and exit (screens outside a match, e.g. the title)\n"
                 "  --ui-press <f:node,..> press the UI widget named node at frame f (screen flow tests)\n"
                 "  --system-info          print CPU/GPU capabilities and exit (exit code 2 if below minimum spec)\n"
@@ -153,6 +154,7 @@ bool parseGameArgs(int argc, char** argv, MatchOptions& o, WindowOptions* window
             w.height = u32Of(argv[++i]);
         } else if (a == "--debug") w.debugLayer = true;
         else if (a == "--bot") w.bot = true;
+        else if (a == "--perf-title") w.perfTitle = true;
         else if (a == "--rewind-test") w.rewindTest = true;
         else if (a == "--capture" && i + 1 < argc) { // <png> [tick]
             w.capturePath = argv[++i];
