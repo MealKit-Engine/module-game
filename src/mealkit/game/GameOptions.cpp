@@ -45,6 +45,9 @@ void printGameUsage(const char* name, bool headless) {
                 headless ? " (required unless replaying or --dedicated)" : "");
     if (headless)
         std::printf("  --replay-inputs <file> replay a recorded match and compare every tick hash (no network)\n"
+                    "  --verify-job <file>    verify one uploaded recording from its inputs alone: prints one VERIFY line, exit 0 ok, 2 recorded hashes differ,\n"
+                    "                         3 rejected (file or content), 1 error; recorded hashes are never trusted (game/Headless.h)\n"
+                    "  --verify-max-ticks <n> with --verify-job: reject longer recordings (default 216000)\n"
                     "  --test <file>          run a scenario test (tests/*.scenario) and check state values\n"
                     "  --update-expected      with --test: rewrite the == values in the file with the current results\n"
                     "  --write-kinds          write build/editor/kinds.txt (object kinds for MkRender) and exit\n"
@@ -127,6 +130,8 @@ bool parseGameArgs(int argc, char** argv, MatchOptions& o, WindowOptions* window
         else if (a == "--hash-log" && next(v)) o.hashLogPath = v;
         else if (a == "--record-inputs" && next(v)) o.recordInputsPath = v;
         else if (a == "--replay-inputs" && headless && next(v)) o.replayInputsPath = v;
+        else if (a == "--verify-job" && headless && next(v)) o.verifyJobPath = v;
+        else if (a == "--verify-max-ticks" && headless && next(v)) o.verifyMaxTicks = u32Of(v);
         else if (a == "--replay" && !headless && next(v)) o.replayInputsPath = v;
         else if (a == "--test" && headless && next(v)) o.testPath = v;
         else if (a == "--update-expected" && headless) o.updateExpected = true;

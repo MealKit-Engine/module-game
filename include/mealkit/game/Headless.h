@@ -114,6 +114,65 @@ int replayHeadless(const MatchOptions& options, u64 contentHash, Start&& start, 
     return ok ? 0 : 2;
 }
 
+// --verify-job: verifies one uploaded recording for the verification server (docs/IOCP_SERVER_DESIGN.md section 8).
+// The result is what this build computes from the inputs alone; recorded hashes only say whether the file matches this build.
+// One stdout line, key=value separated by spaces (a missing line means a worker error, exit 1):
+//   VERIFY status=ok|mismatch|rejected reason=<none|too_large|bad_file|empty|too_many_ticks|content_mismatch|hash_mismatch>
+//          ticks=<n> final_tick=<t> hash=<16 hex> first_mismatch=<tick or -> recorded_hash=<16 hex or ->
+// Exit codes: 0 ok, 2 mismatch (replayed; recorded hashes differ), 3 rejected (not replayed), 1 error.
+inline constexpr u64 kVerifyMaxFileBytes = 64ull * 1024 * 1024;
+
+inline int printVerifyRejected(const char* reason) {
+    std::printf("VERIFY status=rejected reason=%s ticks=0 final_tick=- hash=- first_mismatch=- recorded_hash=-\n", reason);
+    std::fflush(stdout);
+    return 3;
+}
+
+template <class World, class Start>
+int verifyHeadless(const MatchOptions& options, u64 contentHash, Start&& start) {
+    const std::string& path = options.verifyJobPath;
+    if (std::FILE* f = std::fopen(path.c_str(), "rb")) { // size first: the loader reads the whole file
+        std::fseek(f, 0, SEEK_END);
+        const long long size = std::ftell(f);
+        std::fclose(f);
+        if (size < 0 || static_cast<u64>(size) > kVerifyMaxFileBytes) return printVerifyRejected("too_large");
+    } else {
+        MEALKIT_ERROR("Cannot open %s", path.c_str());
+        return 1;
+    }
+    InputRecording rec;
+    std::string error;
+    if (!loadInputRecording(path, rec, error)) {
+        MEALKIT_WARN("Rejected %s: %s", path.c_str(), error.c_str());
+        return printVerifyRejected("bad_file");
+    }
+    if (rec.inputs.empty() || rec.hashes.size() != rec.inputs.size()) return printVerifyRejected("empty");
+    if (rec.inputs.size() > options.verifyMaxTicks) return printVerifyRejected("too_many_ticks");
+    if (rec.contentHash != contentHash) return printVerifyRejected("content_mismatch");
+
+    const u32 ticks = static_cast<u32>(rec.inputs.size());
+    auto world = std::make_unique<World>();
+    start(*world, rec.match, options.physicsThreads);
+    u32 firstMismatch = 0xFFFFFFFFu;
+    u64 hash = 0;
+    for (u32 t = 0; t < ticks; ++t) {
+        world->step(rec.inputs[t]);
+        hash = world->hash();
+        if (hash != rec.hashes[t] && firstMismatch == 0xFFFFFFFFu) firstMismatch = t;
+    }
+    const bool ok = firstMismatch == 0xFFFFFFFFu;
+    char first[16] = "-", recorded[24] = "-";
+    if (!ok) {
+        std::snprintf(first, sizeof first, "%u", firstMismatch);
+        std::snprintf(recorded, sizeof recorded, "%016llx", static_cast<unsigned long long>(rec.hashes[firstMismatch]));
+    }
+    std::printf("VERIFY status=%s reason=%s ticks=%u final_tick=%u hash=%016llx first_mismatch=%s recorded_hash=%s\n",
+                ok ? "ok" : "mismatch", ok ? "none" : "hash_mismatch", ticks, ticks - 1,
+                static_cast<unsigned long long>(hash), first, recorded);
+    std::fflush(stdout);
+    return ok ? 0 : 2;
+}
+
 template <class Game>
 int runHeadless(int argc, char** argv) {
     using World = typename Game::World;
@@ -184,6 +243,7 @@ int runHeadless(int argc, char** argv) {
         else if (scenarioFile.inputs.empty()) options.exitTick = std::max(scenario->lastCheckTick(), 1u);
         else options.exitTick = 0; // whole recording
     }
+    if (!options.verifyJobPath.empty()) return verifyHeadless<World>(options, data.contentHash, start);
     if (!options.replayInputsPath.empty())
         return replayHeadless<World>(options, data.contentHash, start, scenario.get());
     if (options.gym) return gym::run<Game, World>(options, start);
