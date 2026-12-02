@@ -86,6 +86,8 @@ MEALKIT_STRUCT(ProjectSettings) {
     // Automatic input delay adjustment (decided by the host; doesn't need to match per peer, so outside the hash). Currently PC (wired) values; other platforms per kind in stage 5
     // Crossplay (docs/ROADMAP.md stage 5): off = the host only takes players using its input kind (keyboard/mouse, gamepad, touch). Decided by the host, outside the hash
     MEALKIT_VIEW_FIELD(bool, mixInputKinds, true, "Players with different input devices can play together");
+    // Direct UDP packets are encrypted and authenticated (net/Secure.h); outside the hash. Peers must agree: off on one side stops them from connecting
+    MEALKIT_VIEW_FIELD(bool, netEncrypt, true, "Encrypt direct network connections (Steam and EOS relays already are)");
     MEALKIT_VIEW_FIELD(bool, inputDelayAuto, true, "Choose the input delay from the players' ping");
     MEALKIT_VIEW_FIELD(u32, inputDelayMinMs, 60, "Shortest input delay (ms)");
     MEALKIT_VIEW_FIELD(u32, inputDelayMaxMs, 270, "Longest input delay (ms, slower players are warned in the lobby)");

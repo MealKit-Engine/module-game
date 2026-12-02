@@ -38,6 +38,7 @@ void MatchService::init(const MatchServiceConfig& config) {
     m_net.setAcceptOtherBuilds(config.acceptOtherBuilds);
     m_net.setSameInputOnly(config.sameInputOnly);
     m_net.setConditions(config.conditions);
+    m_net.setEncryption(config.encrypt);
     m_net.setAutoDelay(config.autoDelay);
     m_net.setContentParts(config.contentParts);
     m_net.setBuild(config.build.simVersion, config.build.gameVersion);

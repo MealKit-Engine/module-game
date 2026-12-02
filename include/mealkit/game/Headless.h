@@ -199,6 +199,7 @@ int runHeadless(int argc, char** argv) {
 #if MEALKIT_HAS_NET
     session.setAcceptOtherBuilds(options.anyBuild);
     session.setConditions({options.netLagMs, options.netJitterMs, options.netLossPercent});
+    session.setEncryption(data.project.settings.netEncrypt);
     session.setBuild(build.simVersion, build.gameVersion);
     session.setContentParts(data.contentParts);
 #endif

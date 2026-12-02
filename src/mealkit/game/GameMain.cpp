@@ -325,6 +325,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         c.contentHash = data.contentHash;
         c.acceptOtherBuilds = opt.anyBuild;
         c.sameInputOnly = !project.settings.mixInputKinds;
+        c.encrypt = project.settings.netEncrypt;
         c.playerName = opt.playerName;
         c.gameName = project.settings.name.empty() ? module.name : project.settings.name;
         c.defaultPort = opt.port;
