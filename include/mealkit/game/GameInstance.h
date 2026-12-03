@@ -1,5 +1,6 @@
 #pragma once
 
+#include "mealkit/core/SystemRegistry.h"
 #include "mealkit/render/Fwd.h"
 #include "mealkit/core/Reflect.h"
 #include "mealkit/core/Types.h"
@@ -38,7 +39,7 @@ namespace mealkit::game {
 // 25: asset::ModelCache without renderer parts (setGpu, render/ModelDraw.h draws models, terrain, scatter),
 // 26: MatchService::quit (the game's [Quit]: the exe closes its window, editor play stops),
 // 27: reflect::TypeInfo::validate (types the game DLL hands the editor grew a field; source compatible, rebuild only)
-inline constexpr u32 kApiVersion = 27;
+inline constexpr u32 kApiVersion = 28;
 
 struct PlayOptions {
     bool bot = false;    // scripted input (automated tests)
@@ -123,6 +124,8 @@ struct GameModule {
     const std::vector<const reflect::TypeInfo*>* (*viewModels)() = nullptr;
     // Game build info (game version/commit/simulation version, mealkit/game/BuildInfo.h)
     BuildInfo build;
+    // Systems registered with MEALKIT_SYSTEM (editor [Composition] page and its checks). Invalid after the DLL is unloaded.
+    const std::vector<systems::Info>* (*moduleSystems)() = nullptr;
 };
 
 // Game types used when reading match data (game::loadMatchData)
@@ -176,7 +179,8 @@ const GameModule& gameModuleOf(const char* name) {
         []() -> const reflect::TableList* { return &reflect::moduleTables(); },
         &gameEventType<GameClass>,
         []() -> const std::vector<const reflect::TypeInfo*>* { return &reflect::moduleViewModels(); },
-        MEALKIT_THIS_BUILD};
+        MEALKIT_THIS_BUILD,
+        []() -> const std::vector<systems::Info>* { return &systems::moduleSystems(); }};
     return module;
 }
 

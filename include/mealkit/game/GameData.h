@@ -75,7 +75,7 @@ bool loadMatchData(const GameTypes& types, const MatchDataOptions& options, asse
 
 // Kind folders whose files the simulation reads as text (source modules parse them, e.g. dialogue): every file in them is in the content hash
 inline constexpr const char* kSimFileFolders[] = {"dialogue"};
-// Hash of the files in kSimFileFolders (project and source modules, sorted paths, line endings ignored)
+// Hash of the files in kSimFileFolders (project and source modules, sorted paths, line endings ignored) and of assets/game.compose
 u64 hashSimFiles();
 
 // Hash compared on connect: scene (parts affecting game results) + model files + tuning values

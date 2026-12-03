@@ -54,7 +54,7 @@ bool alwaysPacked(std::string_view p) {
         const size_t slash = local.find('/', 8);
         local = slash == std::string_view::npos ? std::string_view() : local.substr(slash + 1);
     }
-    for (const char* ext : {".table", ".tuning", ".bindings", ".events", ".feedback", ".anim", ".cutscene", ".dialogue", ".ui", ".fx", ".otf", ".ttf"})
+    for (const char* ext : {".table", ".tuning", ".bindings", ".events", ".feedback", ".anim", ".cutscene", ".dialogue", ".compose", ".ui", ".fx", ".otf", ".ttf"})
         if (endsWith(local, ext)) return true;
     return startsWith(local, "strings/") || startsWith(local, "fonts/");
 }

@@ -124,6 +124,14 @@ u64 hashSimFiles() {
             h.add(static_cast<u64>(text.size()));
             h.bytes(text.data(), text.size());
         }
+    // assets/game.compose (module composition): only when there is one, so other projects' hashes don't change
+    if (const std::string path = findAssetFile("game.compose"); !path.empty()) {
+        std::string text;
+        readTextFile(path, text);
+        text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());
+        h.add(static_cast<u64>(text.size()));
+        h.bytes(text.data(), text.size());
+    }
     return h.value;
 }
 

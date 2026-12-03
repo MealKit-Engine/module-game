@@ -50,7 +50,7 @@ void printGameUsage(const char* name, bool headless) {
                     "  --verify-max-ticks <n> with --verify-job: reject longer recordings (default 216000)\n"
                     "  --test <file>          run a scenario test (tests/*.scenario) and check state values\n"
                     "  --update-expected      with --test: rewrite the == values in the file with the current results\n"
-                    "  --write-kinds          write build/editor/kinds.txt (object kinds for MkRender) and exit\n"
+                    "  --write-kinds          write build/editor/kinds.txt and systems.txt (for MkRender) and exit\n"
                     "  --final-state          print the state numbers at the last tick (STATE path value)\n"
                     "  --gym                  learning-agent environment: JSON lines on stdin/stdout (reset/step/close, game/Gym.h)\n");
     std::printf("  --any-build            host: accept peers running a different build (compiler comparison tests)\n"

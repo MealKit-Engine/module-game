@@ -193,8 +193,11 @@ int runHeadless(int argc, char** argv) {
             return 1;
         }
         const std::string path = projectRoot() + "/build/editor/kinds.txt";
-        if (!scene::writeObjectKinds(path, &reflect::moduleObjectTypes())) return 1;
-        std::printf("Wrote %s\n", path.c_str());
+        const std::string systemsPath = projectRoot() + "/build/editor/systems.txt";
+        if (!scene::writeObjectKinds(path, &reflect::moduleObjectTypes()) ||
+            !scene::writeSystems(systemsPath, &systems::moduleSystems()))
+            return 1;
+        std::printf("Wrote %s and %s\n", path.c_str(), systemsPath.c_str());
         return 0;
     }
     MEALKIT_INFO("CPU: %s", cpuName().c_str()); // for recording determinism on other PCs
