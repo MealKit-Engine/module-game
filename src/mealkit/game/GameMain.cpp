@@ -264,7 +264,8 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
     MEALKIT_INFO("Build: version %s, commit %s, simulation %016llx, %s", spec.build.gameVersion, spec.build.commit,
                  static_cast<unsigned long long>(spec.build.simVersion), session::determinismGroup());
     Window window;
-    if (!window.create({run.title.empty() ? module.name : run.title.c_str(), win.width, win.height, run.captionColor}))
+    if (!window.create({run.title.empty() ? module.name : run.title.c_str(), win.width, win.height, run.captionColor,
+                        win.hidden ? WindowShow::Hidden : win.noFocus ? WindowShow::NoFocus : WindowShow::Normal}))
         return 1;
 
     render::Renderer renderer;

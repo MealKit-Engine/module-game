@@ -64,6 +64,8 @@ struct WindowOptions {
     std::vector<std::pair<u32, std::string>> uiPresses; // --ui-press: press the widget with this name on this frame (screen flow tests)
     bool perfTitle = false;    // --perf-title: window title shows performance numbers in builds without the debug UI (QA, benchmarks)
     bool systemInfo = false;   // print only CPU/GPU info and finish
+    bool noFocus = false;      // --no-focus: show the window without activating it and put it behind the others (captures, benchmarks run beside other work)
+    bool hidden = false;       // --hidden: never show the window (it still renders and captures; for automated runs)
     bool mute = false;         // mute sound (when opening multiple windows in automated tests)
     bool debugUi = false;      // start with the debug UI (F1) on (dev builds)
     bool openSettings = false; // start with the settings screen open

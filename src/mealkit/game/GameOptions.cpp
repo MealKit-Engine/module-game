@@ -75,6 +75,8 @@ void printGameUsage(const char* name, bool headless) {
                 "  --frames <n>           draw n frames and exit (screens outside a match, e.g. the title)\n"
                 "  --ui-press <f:node,..> press the UI widget named node at frame f (screen flow tests)\n"
                 "  --system-info          print CPU/GPU capabilities and exit (exit code 2 if below minimum spec)\n"
+                "  --no-focus             show the window without taking focus, behind other windows (captures, benchmarks)\n"
+                "  --hidden               never show the window; it still renders (captures, benchmarks)\n"
                 "  --mute                 start with sound off (automated tests)\n"
                 "  --debug-ui             start with the debug UI shown (F1, development builds)\n"
                 "  --settings             start with the settings screen open\n"
@@ -174,6 +176,8 @@ bool parseGameArgs(int argc, char** argv, MatchOptions& o, WindowOptions* window
             }
         }
         else if (a == "--system-info") w.systemInfo = true;
+        else if (a == "--no-focus") w.noFocus = true;
+        else if (a == "--hidden") w.hidden = true;
         else if (a == "--mute") w.mute = true;
         else if (a == "--debug-ui") w.debugUi = true;
         else if (a == "--settings") w.openSettings = true;
