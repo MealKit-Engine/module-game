@@ -52,6 +52,8 @@ void printGameUsage(const char* name, bool headless) {
                     "  --update-expected      with --test: rewrite the == values in the file with the current results\n"
                     "  --write-kinds          write build/editor/kinds.txt and systems.txt (for MkRender) and exit\n"
                     "  --final-state          print the state numbers at the last tick (STATE path value)\n"
+                    "  --query                print one JSON line at the last tick: QUERY {\"tick\",\"hash\",\"state\":{path:text},\"tuning\":{...}} (needs --exit-tick)\n"
+                    "  --query-path <path>    with --query: only this field or subtree (repeatable)\n"
                     "  --gym                  learning-agent environment: JSON lines on stdin/stdout (reset/step/close, game/Gym.h)\n");
     std::printf("  --any-build            host: accept peers running a different build (compiler comparison tests)\n"
                 "  --net-lag <ms>         add round-trip time to this process's connection (testing)\n"
@@ -140,6 +142,8 @@ bool parseGameArgs(int argc, char** argv, MatchOptions& o, WindowOptions* window
         else if (a == "--update-expected" && headless) o.updateExpected = true;
         else if (a == "--write-kinds" && headless) o.writeKinds = true;
         else if (a == "--final-state" && headless) o.finalState = true;
+        else if (a == "--query" && headless) o.query = true;
+        else if (a == "--query-path" && headless && next(v)) o.queryPaths.push_back(v);
         else if (a == "--gym" && headless) o.gym = true;
         else if (a == "--any-build") o.anyBuild = true;
         else if (a == "--net-lag" && next(v)) o.netLagMs = static_cast<f32>(std::atof(v));
