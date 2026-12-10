@@ -70,6 +70,7 @@ struct WindowOptions {
     bool hidden = false;       // --hidden: never show the window (it still renders and captures; for automated runs)
     bool mute = false;         // mute sound (when opening multiple windows in automated tests)
     bool debugUi = false;      // start with the debug UI (F1) on (dev builds)
+    std::string consoleRun; // --console-run <line>: opens the dev console (F2) with this command already run (captures, tests)
     bool openSettings = false; // start with the settings screen open
     std::string language;      // game text language (language in mealkit.project if empty)
     bool gpuCapture = false;   // --gpu-capture: load RenderDoc/PIX and capture the next frame with F11 (dev builds)

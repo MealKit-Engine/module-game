@@ -29,6 +29,7 @@
 #include "mealkit/game/Benchmark.h"
 #include "mealkit/game/BugReport.h"
 #include "mealkit/game/Cook.h"
+#include "mealkit/game/DevCommands.h"
 #include "mealkit/game/FrameStats.h"
 #include "mealkit/game/DesyncDump.h"
 #include "mealkit/game/Frontend.h"
@@ -493,12 +494,148 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
     // Debug UI (F1): dev builds only (shipping build.bat Export has no ImGui). Created when first turned on (reads fonts)
     debug::ImGuiLayer debugUi;
     bool debugUiReady = false, debugUiShown = false;
+    // Dev console (F2): types commands of devCommands (game/DevCommands.h)
+    bool consoleShown = false, consoleFocus = false;
+    char consoleInput[256] = {};
+    std::vector<std::string> consoleLines;
+    bool consoleRunDone = false;
     std::string perfText;
 #endif
     render::DrawList drawList;
     f64 lastTime = nowSeconds();
     FrameStats perf; // performance numbers (window title/F1/perf log, mealkit/game/FrameStats.h)
     Benchmark bench({win.benchmarkSeconds}); // --benchmark (accumulates perf batches)
+
+    // Dev commands (game/DevCommands.h): the dev console (F2, dev builds) and the live agent/ service run the same table
+    DevCommandTable devCommands;
+    {
+        reflect::TextFields tuningAtStart;
+        if (data.tuning.type()) reflect::toText(*data.tuning.type(), data.tuning.data(), tuningAtStart);
+        const std::string projectFileForDev = findAsset(kProjectFileName);
+        const std::string devFolder = projectFileForDev.empty() ? std::string() : parentDirectory(projectFileForDev) + MEALKIT_SEP "build" MEALKIT_SEP "agent";
+        DevHost h;
+        h.state = [game] { return game->started() ? game->stateView() : reflect::View{}; };
+        h.tuning = [&data] { return reflect::View{data.tuning.type(), data.tuning.data()}; };
+        // Solo only: a value changed on one peer is a desync. Same path as the editor's solo play (GameInstance::setTuning), in memory
+        const auto tuningBlocked = [&session]() -> std::string {
+            return session.playerCount() > 1 ? "tuning can't change while more than one player is in the match (desync)" : std::string();
+        };
+        h.setTuning = [&data, game, tuningBlocked](const std::string& path, const std::string& value) -> std::string {
+            if (!data.tuning.type()) return "no tuning loaded";
+            if (const std::string why = tuningBlocked(); !why.empty()) return why;
+            const reflect::ValueInfo* info = nullptr;
+            void* at = nullptr;
+            if (!reflect::resolvePath(*data.tuning.type(), data.tuning.data(), path, info, at)) return "no field '" + path + "'";
+            if (!reflect::setFromText(*data.tuning.type(), data.tuning.data(), path, value)) return "'" + value + "' is not a valid value for " + path;
+            game->setTuning(data.tuning.data());
+            MEALKIT_INFO("Dev command: tuning %s = %s (not saved)", path.c_str(), value.c_str());
+            return {};
+        };
+        h.revertTuning = [&data, game, tuningAtStart, tuningBlocked]() -> std::string {
+            if (!data.tuning.type()) return "no tuning loaded";
+            if (const std::string why = tuningBlocked(); !why.empty()) return why;
+            reflect::fromText(*data.tuning.type(), data.tuning.data(), tuningAtStart);
+            game->setTuning(data.tuning.data());
+            return {};
+        };
+        h.perfJson = [&perf] { return perf.json(); };
+        h.debug = [game] { return game->started() ? game->debug() : nullptr; };
+        h.capture = [&renderer, devFolder](const std::string& name) -> std::string {
+            std::string path = name + ".png";
+            if (!devFolder.empty()) {
+                createDirectories(devFolder);
+                path = devFolder + MEALKIT_SEP + path;
+            }
+            renderer.requestCapture(path.c_str());
+            return path;
+        };
+        addBuiltinDevCommands(devCommands, h);
+    }
+#if MEALKIT_LIVE
+    {
+        // Same paths as the editor's agent/ service (docs/CONTRACT.md "Agent service"), so the MCP bridge works with either
+        live::Service s;
+        s.name = "agent";
+        s.handle = [&devCommands, &session, game, &scene](const live::Request& req) {
+            const auto answer = [](const DevResult& r) {
+                live::Response out;
+                out.status = r.ok ? 200 : 409;
+                out.body = r.ok ? r.text : "{\"ok\":false,\"error\":" + devJsonString(r.text) + "}";
+                return out;
+            };
+            const auto fail = [&answer](int status, const std::string& why) {
+                live::Response out = answer({false, why});
+                out.status = status;
+                return out;
+            };
+            const auto pathArg = [](const std::string& text) {
+                std::vector<std::string> a;
+                if (const std::string v = devFormValue(text, "path"); !v.empty()) a.push_back(v);
+                return a;
+            };
+            const auto withPath = [&](const char* name, const std::string& text) {
+                std::string line = name;
+                for (const std::string& a : pathArg(text)) line += " \"" + a + "\"";
+                return devCommands.run(line);
+            };
+            if (req.method == "GET") {
+                if (req.path == "state") {
+                    std::string out = std::string("{\"mode\":\"play\",\"game\":true,\"started\":") + (game->started() ? "true" : "false") +
+                                      ",\"players\":" + std::to_string(session.playerCount()) + ",\"objects\":" + std::to_string(scene.entities.size());
+                    if (game->started() && game->debug()) {
+                        const Timeline t = game->debug()->timeline();
+                        out += std::string(",\"timeline\":{\"paused\":") + (t.paused ? "true" : "false") + ",\"live\":" + std::to_string(t.live) + "}";
+                    }
+                    live::Response r;
+                    r.body = out + "}";
+                    return r;
+                }
+                if (req.path == "scene") {
+                    const std::string type = devFormValue(req.query, "type");
+                    size_t limit = static_cast<size_t>(std::strtoul(devFormValue(req.query, "limit").c_str(), nullptr, 10));
+                    if (limit == 0) limit = 500;
+                    std::string out;
+                    size_t shown = 0, matched = 0;
+                    for (const scene::Entity& e : scene.entities) {
+                        if (!type.empty() && e.type != type) continue;
+                        ++matched;
+                        if (shown >= limit) continue;
+                        if (shown++) out += ',';
+                        out += "{\"id\":" + std::to_string(e.id) + ",\"name\":" + devJsonString(e.name) + ",\"type\":" + devJsonString(e.type) +
+                               ",\"parent\":" + std::to_string(e.parent) + ",\"position\":[" + std::to_string(e.position.x) + "," +
+                               std::to_string(e.position.y) + "," + std::to_string(e.position.z) + "],\"model\":" + devJsonString(e.model) + "}";
+                    }
+                    live::Response r;
+                    r.body = "{\"total\":" + std::to_string(matched) + ",\"shown\":" + std::to_string(shown) + ",\"objects\":[" + out + "]}";
+                    return r;
+                }
+                if (req.path == "world") return answer(withPath("state", req.query));
+                if (req.path == "tuning") return answer(withPath("tuning", req.query));
+                if (req.path == "perf") return answer(devCommands.run("perf"));
+                if (req.path == "log") {
+                    const std::string n = devFormValue(req.query, "lines");
+                    return answer(devCommands.run(n.empty() ? "log" : "log " + n));
+                }
+                if (req.path == "commands") {
+                    live::Response r;
+                    r.body = devCommands.helpJson();
+                    return r;
+                }
+                return fail(404, "not found");
+            }
+            if (req.method != "POST") return fail(404, "not found");
+            if (req.path == "play" || req.path == "stop") return fail(409, "this is the game itself: it is already running (the editor's agent/ plays and stops)");
+            if (req.path == "pause" || req.path == "resume" || req.path == "step") return answer(devCommands.run(req.path));
+            if (req.path == "capture") return answer(devCommands.run("capture \"" + devFormValue(req.body, "name") + "\""));
+            if (req.path == "tuning/set")
+                return answer(devCommands.run("tuning.set \"" + devFormValue(req.body, "path") + "\" \"" + devFormValue(req.body, "value") + "\""));
+            if (req.path == "tuning/revert") return answer(devCommands.run("tuning.revert"));
+            if (req.path == "command") return answer(devCommands.run(devFormValue(req.body, "line")));
+            return fail(404, "not found");
+        };
+        liveServer.addService(std::move(s));
+    }
+#endif
     u32 perfLogCounter = 0;
     std::string lastTitle;
     int exitCode = 0;
@@ -620,6 +757,24 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         ctx.viewport = {0.0f, 0.0f, static_cast<f32>(window.width()), static_cast<f32>(window.height())};
         ctx.keyboardAllowed = ctx.mouseAllowed = window.focused();
 #if MEALKIT_DEBUG_UI
+        if (!win.consoleRun.empty() && !consoleRunDone && game->started()) { // --console-run: once, after the match started
+            consoleRunDone = true;
+            if (!debugUiReady) debugUiReady = debugUi.init(window, renderer, {});
+            if (debugUiReady) {
+                consoleShown = debugUiShown = true;
+                const DevResult r = devCommands.run(win.consoleRun);
+                consoleLines.push_back("> " + win.consoleRun);
+                consoleLines.push_back(r.ok ? r.text : "error: " + r.text);
+            }
+        }
+        if (input.keyPressed(key::F2) && !front.ui().editingText()) {
+            if (!debugUiReady) debugUiReady = debugUi.init(window, renderer, {});
+            if (debugUiReady) {
+                consoleShown = !consoleShown;
+                consoleFocus = consoleShown;
+                if (consoleShown) debugUiShown = true;
+            }
+        }
         if (input.keyPressed(key::F1) || (win.debugUi && !debugUiReady) || (bugStep == BugStep::Note && !debugUiShown)) {
             if (!debugUiReady) debugUiReady = debugUi.init(window, renderer, {});
             debugUiShown = debugUiReady && !debugUiShown;
@@ -669,10 +824,34 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
                                         ImVec2(0.0f, 1.0f)); // bottom left (the game window is top left)
                 if (ImGui::Begin("MealKit", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
                     ImGui::TextUnformatted(perfText.c_str());
-                    ImGui::TextDisabled("F1: hide | V: vsync | F9: bug report | F12: screenshot");
+                    ImGui::TextDisabled("F1: hide | F2: console | V: vsync | F9: bug report | F12: screenshot");
                 }
                 ImGui::End();
                 game->debugUi(ctx);
+                if (consoleShown) {
+                    ImGui::SetNextWindowSize(ImVec2(680.0f, 320.0f), ImGuiCond_FirstUseEver);
+                    if (ImGui::Begin("Console", &consoleShown)) {
+                        ImGui::BeginChild("##consoleOut", ImVec2(0.0f, -ImGui::GetFrameHeightWithSpacing()));
+                        for (const std::string& line : consoleLines) ImGui::TextWrapped("%s", line.c_str());
+                        if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 4.0f) ImGui::SetScrollHereY(1.0f);
+                        ImGui::EndChild();
+                        if (consoleFocus) {
+                            ImGui::SetKeyboardFocusHere();
+                            consoleFocus = false;
+                        }
+                        if (ImGui::InputText("##consoleIn", consoleInput, sizeof(consoleInput), ImGuiInputTextFlags_EnterReturnsTrue)) {
+                            if (consoleInput[0]) {
+                                consoleLines.push_back(std::string("> ") + consoleInput);
+                                const DevResult r = devCommands.run(consoleInput);
+                                consoleLines.push_back(r.ok ? r.text : "error: " + r.text);
+                                if (consoleLines.size() > 400) consoleLines.erase(consoleLines.begin(), consoleLines.begin() + 100);
+                                consoleInput[0] = 0;
+                            }
+                            consoleFocus = true;
+                        }
+                    }
+                    ImGui::End();
+                }
             }
             if (bugStep == BugStep::Note && debugUiShown) {
                 ImGui::SetNextWindowPos(ImVec2(static_cast<f32>(window.width()) * 0.5f, static_cast<f32>(window.height()) * 0.5f),

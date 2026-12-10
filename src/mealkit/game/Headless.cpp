@@ -1,5 +1,7 @@
 #include "mealkit/game/Headless.h"
 
+#include "mealkit/game/DevCommands.h"
+
 #if MEALKIT_HAS_NET
 #include "mealkit/net/Relay.h"
 #include "mealkit/platform/Socket.h"
@@ -105,47 +107,11 @@ void printStateValues(const reflect::TypeInfo& type, const void* data, const std
 
 void printFinalState(const reflect::TypeInfo& type, const void* state) { printStateValues(type, state, ""); }
 
-namespace {
-
-std::string jsonText(const std::string& s) {
-    std::string out = "\"";
-    for (const char c : s) {
-        if (c == '"' || c == '\\') (out += '\\') += c;
-        else if (c == '\n') out += "\\n";
-        else if (static_cast<unsigned char>(c) < 0x20) out += ' ';
-        else out += c;
-    }
-    return out + "\"";
-}
-
-bool wanted(const std::string& path, const std::vector<std::string>& paths) {
-    if (paths.empty()) return true;
-    for (const std::string& p : paths)
-        if (path == p || path.rfind(p + ".", 0) == 0 || path.rfind(p + "[", 0) == 0) return true;
-    return false;
-}
-
-std::string fieldsJson(const reflect::TypeInfo& type, const void* data, const std::vector<std::string>& paths) {
-    reflect::TextFields fields;
-    reflect::toText(type, data, fields);
-    std::string out = "{";
-    bool first = true;
-    for (const auto& f : fields) {
-        if (!wanted(f.first, paths)) continue;
-        if (!first) out += ',';
-        first = false;
-        out += jsonText(f.first) + ":" + jsonText(f.second);
-    }
-    return out + "}";
-}
-
-} // namespace
-
 void printQuery(u32 tick, u64 hash, bool desynced, const reflect::TypeInfo& stateType, const void* state, const reflect::TypeInfo& tuningType,
                 const void* tuning, const std::vector<std::string>& paths) {
     char head[96];
     std::snprintf(head, sizeof head, "{\"tick\":%u,\"hash\":\"%016llx\",\"desync\":%s,", tick, static_cast<unsigned long long>(hash), desynced ? "true" : "false");
-    std::printf("QUERY %s\"state\":%s,\"tuning\":%s}\n", head, fieldsJson(stateType, state, paths).c_str(), fieldsJson(tuningType, tuning, paths).c_str());
+    std::printf("QUERY %s\"state\":%s,\"tuning\":%s}\n", head, devFieldsJson(stateType, state, paths).c_str(), devFieldsJson(tuningType, tuning, paths).c_str());
     std::fflush(stdout);
 }
 

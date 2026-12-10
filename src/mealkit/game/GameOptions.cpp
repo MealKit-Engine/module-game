@@ -81,6 +81,7 @@ void printGameUsage(const char* name, bool headless) {
                 "  --hidden               never show the window; it still renders (captures, benchmarks)\n"
                 "  --mute                 start with sound off (automated tests)\n"
                 "  --debug-ui             start with the debug UI shown (F1, development builds)\n"
+                "  --console-run <line>   open the dev console (F2, development builds) with this command already run\n"
                 "  --settings             start with the settings screen open\n"
                 "  --lang <code>          language of the game text (assets/strings/<code>.txt, default: language in mealkit.project)\n"
                 "  --benchmark [seconds]  fixed seed, bot input, vsync off: measure 30 s after a 3 s warm-up, write benchmark.txt, exit\n"
@@ -184,6 +185,7 @@ bool parseGameArgs(int argc, char** argv, MatchOptions& o, WindowOptions* window
         else if (a == "--hidden") w.hidden = true;
         else if (a == "--mute") w.mute = true;
         else if (a == "--debug-ui") w.debugUi = true;
+        else if (a == "--console-run" && next(v)) w.consoleRun = v;
         else if (a == "--settings") w.openSettings = true;
         else if (a == "--lang" && next(v)) w.language = v;
         else if (a == "--gpu-capture") w.gpuCapture = true;
