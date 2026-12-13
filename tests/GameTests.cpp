@@ -1,0 +1,466 @@
+// Unit tests of the game module, built into the engine's mealkit_tests (engine repo builds only; docs/ENGINE_MODULES.md "Tests").
+//   mealkit_tests --only game
+#include <limits>
+#include <atomic>
+
+#include "mealkit/core/SystemRegistry.h"
+#include "mealkit/core/Composition.h"
+#include "mealkit/core/DetMath.h"
+#include "mealkit/core/Hash.h"
+#include "mealkit/core/Log.h"
+#include "mealkit/core/Memory.h"
+#include "mealkit/core/Random.h"
+#include "mealkit/game/Gym.h"
+#include "mealkit/game/InputRecord.h"
+#include "mealkit/game/Scenario.h"
+#if MEALKIT_TEST_FRONT // front end (bug reports, audio): not in the Linux/macOS headless build
+#include "mealkit/game/BugReport.h"
+#include "mealkit/platform/ProcessPool.h"
+#include <chrono>
+#include <thread>
+#endif
+#include "mealkit/core/Zip.h"
+#include "mealkit/game/Loadout.h"
+#include "mealkit/game/ProjectSettings.h"
+#include "mealkit/game/Save.h"
+#include "mealkit/game/Simulation.h"
+#include "mealkit/jobs/Jobs.h"
+#include "mealkit/core/Clock.h"
+#include "mealkit/net/Lockstep.h"
+#include "mealkit/net/Secure.h"
+#include "mealkit/net/Rooms.h"
+#include "mealkit/platform/Socket.h"
+#include "mealkit/core/Reflect.h"
+#include "mealkit/core/TextFormat.h"
+#include "mealkit/physics/PhysicsWorld.h"
+#include "mealkit/platform/Input.h"
+#include "mealkit/platform/Pack.h"
+#include "mealkit/platform/Paths.h"
+#include "mealkit/sim/Commands.h"
+#include "mealkit/sim/Movement.h"
+#include "mealkit/sim/NavGrid.h"
+#include "mealkit/sim/Pool.h"
+#include "mealkit/sim/TickEvents.h"
+#include "mealkit/sim/TickTimer.h"
+#if MEALKIT_TEST_UI
+#include "mealkit/game/FrameStats.h"
+#endif
+
+#include "TestRegistry.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+using namespace mealkit;
+
+namespace {
+
+MEALKIT_ENUM(ScenarioPhase, u8, Waiting, Playing);
+MEALKIT_STRUCT(ScenarioSlot) {
+    MEALKIT_FIELD(u32, falls, 0, "");
+    MEALKIT_FIELD(bool, connected, false, "");
+};
+MEALKIT_STRUCT(ScenarioState) {
+    MEALKIT_FIELD(ScenarioPhase, phase, ScenarioPhase::Waiting, "");
+    MEALKIT_FIELD(f32, height, 0.0f, "");
+    MEALKIT_ARRAY(ScenarioSlot, 2, slots, "");
+    MEALKIT_FIELD(sim::Pool<ScenarioSlot>, pool, {}, "");
+};
+
+TEST_CASE(game, scenario) {
+    const std::string path = executableDirectory() + "/test.scenario";
+    TEST_CHECK(writeTextFile(path, "# comment\nseed 9\ntick 1 phase == Playing\ntick 1 slots[1].falls == 2\n"
+                                   "tick 1 height < 1.5\ntick 1 pool[1].falls != 0\ntick 1 pool[0].falls == 3\n"
+                                   "tick 5 phase == Playing\n"));
+    game::Scenario sc;
+    std::string error;
+    TEST_CHECK(game::loadScenario(path, sc, error) && sc.seed == 9 && sc.checks.size() == 6);
+    ScenarioState state;
+    state.phase = ScenarioPhase::Playing;
+    state.height = 1.25f;
+    state.slots[1].falls = 2;
+    state.pool.init(4);
+    state.pool.create();
+    ScenarioSlot four;
+    four.falls = 4;
+    state.pool.create(four);
+    game::ScenarioRun run(sc, reflect::typeOf<ScenarioState>(), false);
+    TEST_CHECK(run.lastCheckTick() == 5);
+    run.afterTick(1, &state);
+    // pool[0].falls == 3 fails (0) and tick 5 is never reached
+    TEST_CHECK(run.finish(1) == game::kScenarioFailedExit);
+    game::ScenarioRun update(sc, reflect::typeOf<ScenarioState>(), true);
+    for (u32 t = 0; t <= 5; ++t) update.afterTick(t, &state);
+    TEST_CHECK(update.finish(5) == 0);
+    TEST_CHECK(game::loadScenario(path, sc, error) && sc.checks[4].expected == "0");
+    TEST_CHECK(writeTextFile(path, "tick 1 phase ~ Playing\n") && !game::loadScenario(path, sc, error));
+    TEST_CHECK(writeTextFile(path, "seed 1\n") && !game::loadScenario(path, sc, error)); // no checks
+    // ...accepted with --update-expected, which writes one == check per top-level scalar of the last tick
+    TEST_CHECK(game::loadScenario(path, sc, error, true) && sc.checks.empty());
+    game::ScenarioRun fill(sc, reflect::typeOf<ScenarioState>(), true);
+    fill.afterTick(0, &state);
+    fill.afterTick(1, &state);
+    TEST_CHECK(fill.finish(1) == 0);
+    TEST_CHECK(game::loadScenario(path, sc, error) && sc.checks.size() == 2 && sc.checks[0].tick == 1 &&
+               sc.checks[0].path == "phase" && sc.checks[0].expected == "Playing" && sc.checks[1].path == "height");
+    removeFile(path);
+}
+
+TEST_CASE(game, gym_protocol) {
+    game::gym::Request r;
+    std::string error;
+    TEST_CHECK(game::gym::parseRequest("{\"cmd\":\"step\", \"actions\":[[1,-2.5],[3]], \"repeat\":4}", r, error));
+    TEST_CHECK(r.cmd == "step" && r.repeat == 4 && r.actions.size() == 2 && r.actions[0].size() == 2 && r.actions[1][0] == 3.0f);
+    game::gym::Request one;
+    TEST_CHECK(game::gym::parseRequest("{\"cmd\":\"reset\",\"seed\":7,\"action\":[5]}", one, error));
+    TEST_CHECK(one.hasSeed && one.seed == 7 && one.actions.size() == 1);
+    game::gym::Request bad;
+    TEST_CHECK(!game::gym::parseRequest("{\"cmd\":\"step\",\"typo\":1}", bad, error)); // unknown keys are errors
+    TEST_CHECK(!game::gym::parseRequest("step", bad, error));
+    game::gym::Request noCmd;
+    TEST_CHECK(!game::gym::parseRequest("{\"repeat\":1}", noCmd, error)); // no cmd
+    TEST_CHECK(game::gym::actionByte(127.0f) == 127 && game::gym::actionByte(-1.0f) == 255 && game::gym::actionByte(999.0f) == 255);
+    TEST_CHECK(game::gym::stateLine(3, 0xABull, {{1.0f, 2.5f}}, {0.5f}, true) ==
+               "{\"ok\":true,\"tick\":3,\"hash\":\"00000000000000ab\",\"obs\":[[1,2.5]],\"reward\":[0.5],\"done\":true}");
+}
+
+TEST_CASE(game, input_record) {
+    const std::string path = executableDirectory() + "/test_inputs.rec";
+    const game::MatchInfo match{0x0123456789ABCDEFull, 3, 2000};
+    std::vector<net::TickInputs> inputs(5);
+    for (u32 t = 0; t < inputs.size(); ++t)
+        for (u32 p = 0; p < net::kMaxPlayers; ++p)
+            for (u32 b = 0; b < net::kInputBytes; ++b) inputs[t].players[p].bytes[b] = static_cast<u8>(t * 31 + p * 7 + b);
+    {
+        game::InputRecordWriter w;
+        TEST_CHECK(w.open(path, match, 0xFEEDull));
+        for (u32 t = 0; t < inputs.size(); ++t) w.write(inputs[t], 1000ull + t);
+    }
+    game::InputRecording rec;
+    std::string error;
+    TEST_CHECK(game::loadInputRecording(path, rec, error));
+    TEST_CHECK(rec.match.seed == match.seed && rec.match.playerCount == 3 && rec.match.matchData == 2000);
+    TEST_CHECK(rec.contentHash == 0xFEEDull && rec.inputs.size() == 5 && rec.hashes.size() == 5);
+    bool same = true;
+    for (u32 t = 0; t < inputs.size(); ++t) {
+        same = same && rec.hashes[t] == 1000ull + t;
+        for (u32 p = 0; p < net::kMaxPlayers; ++p) // players beyond the count aren't recorded (read as 0)
+            for (u32 b = 0; b < net::kInputBytes; ++b)
+                same = same && rec.inputs[t].players[p].bytes[b] == (p < 3 ? inputs[t].players[p].bytes[b] : 0);
+    }
+    TEST_CHECK(same);
+    removeFile(path);
+}
+
+TEST_CASE(game, replay_files) {
+    // Per match current.rec → keepReplay keeps it under a date name and keeps only keep of them. Recordings without ticks are deleted
+    const std::string user = executableDirectory() + "/test_replays";
+    for (const std::string& path : game::listReplays(user)) removeFile(path);
+    const game::MatchInfo match{7, 1, 0, {{}}};
+    const std::string current = game::replayRecordingPath(user);
+    TEST_CHECK(game::replayRecordingPath("").empty());
+    for (u32 i = 0; i < 3; ++i) {
+        game::InputRecordWriter w;
+        TEST_CHECK(w.open(current, match, 1));
+        w.write(net::TickInputs{}, i);
+        w.close();
+        TEST_CHECK(!game::keepReplay(user, 2).empty() && !fileExists(current));
+    }
+    std::vector<std::string> kept = game::listReplays(user);
+    TEST_CHECK(kept.size() == 2);
+    game::InputRecording rec;
+    std::string error;
+    TEST_CHECK(!kept.empty() && game::loadInputRecording(kept[0], rec, error) && rec.hashes.size() == 1 &&
+               rec.hashes[0] == 2); // newest first
+    {
+        game::InputRecordWriter w;
+        TEST_CHECK(w.open(current, match, 1));
+    }
+    TEST_CHECK(game::keepReplay(user, 2).empty() && !fileExists(current) && game::listReplays(user).size() == 2);
+    for (const std::string& path : game::listReplays(user)) removeFile(path);
+}
+
+#if MEALKIT_TEST_FRONT // front end (bug reports, audio): not in the Linux/macOS headless build
+TEST_CASE(game, bug_report) {
+    // Bundle = input recording + info + log (screenshot omitted if absent). The editor extracts replay.rec and plays it
+    const std::string user = executableDirectory() + "/test_bugreports";
+    const std::string rec = user + "/current.rec";
+    createDirectories(user);
+    {
+        game::InputRecordWriter w;
+        TEST_CHECK(w.open(rec, game::MatchInfo{3, 1, 0, {{}}}, 9));
+        w.write(net::TickInputs{}, 42);
+    }
+    game::BugReportInfo info;
+    info.tick = 1;
+    info.note = "fell through\nthe floor";
+    const std::string zip = game::writeBugReport(user, info, rec, user + "/missing.png");
+    TEST_CHECK(!zip.empty() && fileExists(zip));
+    std::string extracted, text, error;
+    TEST_CHECK(game::extractBugReport(zip, user + "/out", extracted, text, error));
+    TEST_CHECK(text.find("note = fell through the floor\n")!= std::string::npos);
+    game::InputRecording loaded;
+    TEST_CHECK(game::loadInputRecording(extracted, loaded, error) && loaded.hashes.size() == 1 && loaded.hashes[0] == 42 &&
+               loaded.contentHash == 9);
+    removeFile(zip);
+    removeFile(extracted);
+    removeFile(rec);
+}
+#endif
+
+#if MEALKIT_TEST_FRONT
+
+TEST_CASE(game, crash_report) {
+    // What the crash handler leaves in crash/pending/ → the next run bundles it into crash/<time>.zip, the same shape as bug reports
+    const std::string user = executableDirectory() + "/test_crash";
+    const std::string pending = user + "/" + game::kCrashReportFolder + "/pending";
+    const std::string rec = user + "/current.rec";
+    createDirectories(pending);
+    TEST_CHECK(game::collectCrashReport(user).empty()); // nothing pending
+    {
+        game::InputRecordWriter w;
+        TEST_CHECK(w.open(rec, game::MatchInfo{3, 1, 0, {{}}}, 9));
+        w.write(net::TickInputs{}, 42);
+    }
+    const auto write = [](const std::string& path, const std::string& text) {
+        FILE* f = openFile(path, "wb");
+        if (f) std::fwrite(text.data(), 1, text.size(), f), std::fclose(f);
+    };
+    write(pending + "/crash.txt", "exception = c0000005\n");
+    write(pending + "/info.txt", "# MealKit crash report\ntick = 1\n");
+    write(pending + "/recording.txt", rec);
+    const std::string zip = game::collectCrashReport(user);
+    TEST_CHECK(!zip.empty() && fileExists(zip) && !fileExists(pending + "/crash.txt"));
+    std::vector<ZipEntry> entries;
+    std::string error;
+    TEST_CHECK(readZip(zip, entries, error) && entries.size() == 3); // info, crash.txt, replay.rec (no log/dump here)
+    std::string extracted, text;
+    TEST_CHECK(game::extractBugReport(zip, user + "/out", extracted, text, error) &&
+               text.find("crash report") != std::string::npos);
+    TEST_CHECK(game::collectCrashReport(user).empty()); // collected once
+    removeFile(zip);
+    removeFile(extracted);
+    removeFile(rec);
+}
+#endif
+
+MEALKIT_STRUCT(TestSaveV1) {
+    MEALKIT_FIELD(u32, coins, 0, "코인");
+    MEALKIT_FIELD(u32, oldName, 0, "예전 이름");
+};
+
+MEALKIT_STRUCT(TestSaveV2) {
+    MEALKIT_FIELD(u32, coins, 0, "코인");
+    MEALKIT_FIELD(u32, gems, 0, "보석");      // formerly oldName
+    MEALKIT_FIELD(f32, extra, 2.5f, "새 필드"); // not in old files → default
+};
+
+TEST_CASE(game, save_files) {
+    const std::string folder = executableDirectory() + "/test_saves";
+    removeFile(game::savePath(folder, "progress"));
+    TestSaveV1 v1;
+    v1.coins = 12;
+    v1.oldName = 7;
+    TEST_CHECK(game::writeSave(v1, folder, "progress", 1));
+    TEST_CHECK(game::writeSave(v1, folder, "progress", 1) && fileExists(game::savePath(folder, "progress") + ".bak"));
+    TestSaveV2 v2;
+    const game::SaveInfo info = game::readSave(v2, folder, "progress", 2, [](u32 version, reflect::TextFields& fields) {
+        if (version < 2)
+            for (auto& f : fields)
+                if (f.first == "oldName") f.first = "gems"; // moving a renamed field
+    });
+    TEST_CHECK(info.found && info.version == 1 && v2.coins == 12 && v2.gems == 7 && v2.extra == 2.5f);
+    TestSaveV2 none;
+    TEST_CHECK(!game::readSave(none, folder, "missing", 2).found && none.coins == 0);
+    TEST_CHECK(!game::writeSave(v1, "", "progress", 1)); // no saving without a user folder (automated runs)
+}
+
+#if MEALKIT_TEST_UI
+
+// Performance numbers: average/worst frame per report period, missing sources drop out of the text
+TEST_CASE(game, frame_stats) {
+    game::FrameStats perf(0.25);
+    TEST_CHECK(!perf.update(0.1, {}) && !perf.update(0.1, {}));
+    TEST_CHECK(perf.update(0.1, {})); // 0.3 s: end of period
+    const game::FrameSample& s = perf.sample();
+    TEST_CHECK(s.frames == 3 && std::abs(s.frameMs - 100.0) < 1e-6 && std::abs(s.worstFrameMs - 100.0) < 1e-6);
+    TEST_CHECK(std::abs(s.fps - 10.0) < 1e-6 && !s.hasGame && !s.hasSession && !s.hasRenderer && !s.hasAudio);
+    TEST_CHECK(perf.line() == "10 fps 100.00 ms (worst 100.0)" && perf.lines() == perf.line());
+    TEST_CHECK(!perf.update(0.05, {}) && perf.update(0.4, {})); // new period: the previous period's values don't remain
+    TEST_CHECK(perf.sample().frames == 2 && std::abs(perf.sample().worstFrameMs - 400.0) < 1e-6);
+    // 1% worst frames: nearest rank (the 2 longest of 200 frames are 1%)
+    std::vector<f64> times(200, 0.010);
+    times[7] = 0.050;
+    times[90] = 0.040;
+    TEST_CHECK(std::abs(game::frameMsPercentile(times, 99.0) - 10.0) < 1e-6);
+    times[3] = 0.030;
+    TEST_CHECK(std::abs(game::frameMsPercentile(times, 99.0) - 30.0) < 1e-6);
+    std::vector<f64> none;
+    TEST_CHECK(game::frameMsPercentile(none, 99.0) == 0.0);
+    // Live connection "stats" topic: batches from missing sources are omitted
+    const std::string json = perf.json();
+    TEST_CHECK(json.rfind("{\"seconds\":", 0) == 0 && json.find("\"frames\":2") != std::string::npos && json.back() == '}');
+    TEST_CHECK(json.find("\"game\"") == std::string::npos && json.find("\"render\"") == std::string::npos);
+}
+#endif
+
+TEST_CASE(game, project_file) {
+    const std::string path = executableDirectory() + "\\test.project";
+    // Reads even with the old format (key=value) and new format (path value) mixed
+    TEST_CHECK(writeTextFile(path, "# header line\r\nname=Old\r\nengine = D:\\My Engine\r\n"
+                                   "scene scenes/b.scene\r\ngame.port 99\r\nfutureKey 1 2\r\n"));
+    game::ProjectFile p;
+    TEST_CHECK(game::loadProjectFile(path, p));
+    TEST_CHECK(p.settings.name == "Old" && p.settings.engine == "D:\\My Engine" && p.settings.scene == "scenes/b.scene");
+    TEST_CHECK(p.gameFields.size() == 1 && p.gameFields[0].first == "port" && p.gameFields[0].second == "99");
+    TEST_CHECK(p.unknownFields.size() == 1 && p.unknownFields[0].second == "1 2");
+    TEST_CHECK(p.header == "# header line\n");
+    TEST_CHECK(game::startSceneAsset(p.settings) == "assets/scenes/b.scene");
+
+    // Saving writes the new format, rereading gives the same values
+    TEST_CHECK(game::saveProjectFile(path, p));
+    std::string saved;
+    TEST_CHECK(readTextFile(path, saved) && saved.find("engine D:\\My Engine\n") != std::string::npos &&
+               saved.find("game.port 99\n") != std::string::npos);
+    game::ProjectFile q;
+    TEST_CHECK(game::loadProjectFile(path, q));
+    TEST_CHECK(q.settings.name == "Old" && q.settings.engine == p.settings.engine && q.gameFields == p.gameFields &&
+               q.unknownFields == p.unknownFields && q.header == p.header);
+    removeFile(path);
+
+    // All engine items are hash-excluded: only hash targets go into the content hash
+    game::ProjectSettings other = q.settings;
+    other.engine = "E:\\elsewhere";
+    TEST_CHECK(reflect::hashOf(q.settings, reflect::kFieldView) == reflect::hashOf(other, reflect::kFieldView));
+}
+
+MEALKIT_STRUCT(FakeState) {
+    MEALKIT_FIELD(u32, tick, 0, "틱");
+    MEALKIT_FIELD(u32, sum, 0, "입력 합");
+    MEALKIT_FIELD(physics::BodyId, ball, physics::kInvalidBody, "공");
+};
+
+int g_globalCounter = 0; // deliberately created global state (the shadow simulation must catch it)
+
+struct FakeEvent {
+    u32 tick = 0;
+};
+
+struct FakeWorld {
+    FakeState state;
+    physics::PhysicsWorld physics;
+    sim::TickEvents<FakeEvent, 4> events;
+    bool useGlobal = false; // mixes in global state → determinism violation
+    u32 undeclared = 0;     // undeclared state → rewind verification must catch it
+    bool useUndeclared = false;
+
+    void reset(u32 threads) {
+        physics.init(256, threads);
+        physics.setGravity({0.0f, -10.0f, 0.0f});
+        physics::BodyDesc ground;
+        ground.motion = physics::Motion::Static;
+        physics.createBox({10.0f, 0.5f, 10.0f}, ground);
+        physics::BodyDesc d;
+        d.position = {0.0f, 5.0f, 0.0f};
+        state = FakeState{};
+        state.ball = physics.createSphere(0.5f, d);
+    }
+    void step(const net::TickInputs& in) {
+        events.clear();
+        state.sum += in.players[0].bytes[0];
+        if (useGlobal) state.sum += static_cast<u32>(g_globalCounter++);
+        if (useUndeclared) state.sum += undeclared++;
+        if (state.tick % 20 == 0) physics.addLinearVelocity(state.ball, {0.5f, 6.0f, 0.0f});
+        physics.step(1.0f / 30.0f, 1);
+        events.push({state.tick});
+        ++state.tick;
+    }
+    u64 hash() const {
+        Hasher h;
+        reflect::hashStruct(reflect::typeOf<FakeState>(), &state, h);
+        physics.hashState(h);
+        return h.value;
+    }
+};
+
+// Runs ticks ticks with an offline session
+void runFake(game::Simulation<FakeWorld>& sim, net::LockstepSession& session, u32 ticks) {
+    auto sample = [](u32 tick) {
+        net::PlayerInput pi;
+        pi.bytes[0] = static_cast<u8>(tick * 7 + 3);
+        return pi;
+    };
+    u32 events = 0;
+    const u32 before = sim.nextTick();
+    auto onTick = [&](const FakeWorld& w) { events += w.events.size(); };
+    for (u32 i = 0; i < ticks * 4 && sim.nextTick() < ticks; ++i) sim.update(session, 1.0 / 30.0, sample, onTick);
+    TEST_CHECK(events == sim.nextTick() - before); // events go to the view side every tick
+}
+
+TEST_CASE(game, simulation_shadow_and_rewind) {
+    { // normal: the shadow simulation is quiet and rewinding and rerunning matches the recording
+        net::LockstepSession session;
+        session.startOffline(1, 0);
+        game::PlayOptions options;
+        options.shadow = true;
+        options.record = true;
+        game::Simulation<FakeWorld> sim;
+        sim.start(options, 1.0f / 30.0f, [](FakeWorld& w, u32 threads) { w.reset(threads); });
+        runFake(sim, session, 400);
+        TEST_CHECK(sim.nextTick() == 400 && !sim.shadow().desynced);
+        const u64 liveHash = sim.world().hash();
+        const u32 liveSum = sim.world().state.sum;
+
+        sim.setPaused(true);
+        const game::Timeline t = sim.timeline();
+        TEST_CHECK(t.recording && t.first == 300 - 2 * 150 && t.live == 400); // snapshots at ticks 0, 150, 300
+        TEST_CHECK(sim.seek(37) && sim.world().state.tick == 37 && sim.timeline().viewingPast);
+        TEST_CHECK(sim.seek(333) && sim.world().state.tick == 333);
+        sim.stepOnce();
+        TEST_CHECK(sim.world().state.tick == 334);
+        TEST_CHECK(sim.replayError().empty());
+        sim.setPaused(false); // back to the present
+        TEST_CHECK(sim.world().hash() == liveHash && sim.world().state.sum == liveSum && !sim.timeline().viewingPast);
+
+        sim.setPaused(true); // one tick forward from the current tick
+        sim.stepOnce();
+        runFake(sim, session, 401);
+        TEST_CHECK(sim.nextTick() == 401);
+        sim.setPaused(false);
+        runFake(sim, session, 420);
+        TEST_CHECK(sim.nextTick() == 420 && !sim.shadow().desynced);
+    }
+    { // global state → the shadow simulation catches it on the first tick and pauses
+        net::LockstepSession session;
+        session.startOffline(1, 0);
+        game::PlayOptions options;
+        options.shadow = true;
+        game::Simulation<FakeWorld> sim;
+        sim.start(options, 1.0f / 30.0f, [](FakeWorld& w, u32 threads) {
+            w.reset(threads);
+            w.useGlobal = true;
+        });
+        runFake(sim, session, 10);
+        TEST_CHECK(sim.shadow().desynced && sim.shadow().tick == 0 && sim.timeline().paused);
+        TEST_CHECK(!sim.shadow().diff.empty() && sim.shadow().diff[0].rfind("sum:", 0) == 0);
+    }
+    { // undeclared state → rewind verification catches it
+        net::LockstepSession session;
+        session.startOffline(1, 0);
+        game::PlayOptions options;
+        options.record = true;
+        game::Simulation<FakeWorld> sim;
+        sim.start(options, 1.0f / 30.0f, [](FakeWorld& w, u32 threads) {
+            w.reset(threads);
+            w.useUndeclared = true;
+        });
+        runFake(sim, session, 60);
+        sim.setPaused(true);
+        sim.seek(30);
+        TEST_CHECK(!sim.replayError().empty());
+    }
+}
+
+} // namespace
