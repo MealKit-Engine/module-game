@@ -71,9 +71,9 @@ bool loadMatchData(const GameTypes& types, const MatchDataOptions& options, asse
         loadGameProject(out.project, types.projectSettingsType, out.gameProject.data());
     }
     applyTickRate(out.project.settings); // time fields (seconds in tuning/scenes/tables) are read with this tick rate
-    asset::ModelBudget budgets[asset::kModelKindCount];
-    modelBudgets(out.project.settings, budgets);
-    models.setBudgets(budgets); // models over budget warn on load
+    asset::ModelKindSettings kinds[asset::kModelKindCount];
+    modelKindSettings(out.project.settings, kinds);
+    models.setKindSettings(kinds);
     models.setProbeLimit(out.project.settings.probeMaxCount);
     if (options.scene) {
         out.scene = *options.scene;

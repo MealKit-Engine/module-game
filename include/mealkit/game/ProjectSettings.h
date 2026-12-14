@@ -113,24 +113,10 @@ MEALKIT_STRUCT(ProjectSettings) {
     MEALKIT_VIEW_FIELD(u32, shadowCascades, 2, "Shadow cascades (1-2)");
     MEALKIT_VIEW_FIELD(u32, shadowMapSize, 1024, "Shadow map size (px)");
     MEALKIT_VIEW_FIELD(f32, shadowDistance, 40.0f, "Shadow distance (m)");
-    // Asset budgets (asset/Budget.h): model kind is the folder under assets/models/ (characters, props, environment). Exceeding warns on load and
-    // the editor inspector and Blender add-on show the same values. Defaults are based on min-spec integrated graphics (tuned by benchmark)
-    MEALKIT_VIEW_FIELD(u32, budgetCharactersTriangles, asset::kDefaultBudgets[0].triangles, "Budget, characters: triangles");
-    MEALKIT_VIEW_FIELD(u32, budgetCharactersTextureSize, asset::kDefaultBudgets[0].textureSize, "Budget, characters: texture size (px)");
-    MEALKIT_VIEW_FIELD(u32, budgetCharactersBones, asset::kDefaultBudgets[0].bones, "Budget, characters: bones");
-    MEALKIT_VIEW_FIELD(u32, budgetCharactersMaterials, asset::kDefaultBudgets[0].materials, "Budget, characters: materials");
-    MEALKIT_VIEW_FIELD(u32, budgetPropsTriangles, asset::kDefaultBudgets[1].triangles, "Budget, props: triangles");
-    MEALKIT_VIEW_FIELD(u32, budgetPropsTextureSize, asset::kDefaultBudgets[1].textureSize, "Budget, props: texture size (px)");
-    MEALKIT_VIEW_FIELD(u32, budgetPropsBones, asset::kDefaultBudgets[1].bones, "Budget, props: bones");
-    MEALKIT_VIEW_FIELD(u32, budgetPropsMaterials, asset::kDefaultBudgets[1].materials, "Budget, props: materials");
-    MEALKIT_VIEW_FIELD(u32, budgetEnvironmentTriangles, asset::kDefaultBudgets[2].triangles, "Budget, environment: triangles");
-    MEALKIT_VIEW_FIELD(u32, budgetEnvironmentTextureSize, asset::kDefaultBudgets[2].textureSize, "Budget, environment: texture size (px)");
-    MEALKIT_VIEW_FIELD(u32, budgetEnvironmentBones, asset::kDefaultBudgets[2].bones, "Budget, environment: bones");
-    MEALKIT_VIEW_FIELD(u32, budgetEnvironmentMaterials, asset::kDefaultBudgets[2].materials, "Budget, environment: materials");
-    // Small-object distance cull (asset::ModelBudget::cullSize): screen size below which instances aren't drawn, 0 = off
-    MEALKIT_VIEW_FIELD(f32, cullCharactersSize, asset::kDefaultBudgets[0].cullSize, "Cull below screen size: characters");
-    MEALKIT_VIEW_FIELD(f32, cullPropsSize, asset::kDefaultBudgets[1].cullSize, "Cull below screen size: props");
-    MEALKIT_VIEW_FIELD(f32, cullEnvironmentSize, asset::kDefaultBudgets[2].cullSize, "Cull below screen size: environment");
+    // Small-object distance cull (asset::ModelKindSettings::cullSize; kind = folder under assets/models/): screen size below which instances aren't drawn, 0 = off
+    MEALKIT_VIEW_FIELD(f32, cullCharactersSize, asset::kDefaultKindSettings[0].cullSize, "Cull below screen size: characters");
+    MEALKIT_VIEW_FIELD(f32, cullPropsSize, asset::kDefaultKindSettings[1].cullSize, "Cull below screen size: props");
+    MEALKIT_VIEW_FIELD(f32, cullEnvironmentSize, asset::kDefaultKindSettings[2].cullSize, "Cull below screen size: environment");
 };
 
 struct ProjectFile {
@@ -163,13 +149,11 @@ inline u32 msToTicks(u32 ms) { return std::max(1u, static_cast<u32>(static_cast<
 // The project setting's input delay range in ticks (tickMs: ms per tick)
 session::AutoDelay autoDelayOf(const ProjectSettings& settings, f32 tickMs);
 
-// Per-kind model budgets (passed to ModelCache::setBudgets)
-inline void modelBudgets(const ProjectSettings& s, asset::ModelBudget (&out)[asset::kModelKindCount]) {
-    out[0] = {s.budgetCharactersTriangles, s.budgetCharactersTextureSize, s.budgetCharactersBones, s.budgetCharactersMaterials,
-              s.cullCharactersSize};
-    out[1] = {s.budgetPropsTriangles, s.budgetPropsTextureSize, s.budgetPropsBones, s.budgetPropsMaterials, s.cullPropsSize};
-    out[2] = {s.budgetEnvironmentTriangles, s.budgetEnvironmentTextureSize, s.budgetEnvironmentBones,
-              s.budgetEnvironmentMaterials, s.cullEnvironmentSize};
+// Per-kind model draw settings (passed to ModelCache::setKindSettings)
+inline void modelKindSettings(const ProjectSettings& s, asset::ModelKindSettings (&out)[asset::kModelKindCount]) {
+    out[0] = {s.cullCharactersSize};
+    out[1] = {s.cullPropsSize};
+    out[2] = {s.cullEnvironmentSize};
 }
 
 // findAsset path of the start scene ("assets/scenes/arena.scene")
