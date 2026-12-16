@@ -313,7 +313,8 @@ int runGame(int argc, char** argv, const GameMainSpec& spec) {
     if (!win.cookPath.empty()) return cookGame(win.cookPath, win.cookWeb) ? 0 : 1;
     if (std::string error; win.packPath.empty() && !downloadGamePack(spec.module->name, error))
         MEALKIT_FATAL("Cannot download the game data: %s", error.c_str()); // browser only
-    mountGamePacks(win.packPath, !win.noMods);
+    mountGamePacks(win.packPath, !win.noMods && win.extractAsset.empty()); // an extraction wants the game's own version of a file
+    if (!win.extractAsset.empty()) return runExtractAsset(win.extractAsset, win.extractTo);
     if (win.listMods) return runListMods(g_modsFolder);
     if (win.listModdable) return runListModdable();
     if (win.systemInfo) return printSystemInfo();

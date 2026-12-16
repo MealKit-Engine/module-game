@@ -55,6 +55,15 @@ void describeMods(size_t gamePacks);
 
 // `<game> --list-mods`: the mods folder as modStatuses() describes it. Exit code 0
 int runListMods(const std::string& modsFolder);
+// `<game> --extract-asset <path|folder|all> [--extract-to <folder>]`: writes the game's own files under assets/ out of its pack, the game's version (mods
+// are not mounted), under <folder>/assets/... (default ./extracted), so the folder can be edited and made into a mod with --make-mod. spec: "all", a
+// folder ("assets/ui" or "ui") or one file; a file already in <folder> is kept and counted as skipped. Needs a game pack. false and a reason if
+// nothing matches or a file can't be written
+struct ExtractReport {
+    size_t written = 0, skipped = 0;
+};
+bool extractAssets(const std::string& spec, const std::string& outFolder, ExtractReport& report, std::string& error);
+int runExtractAsset(const std::string& spec, const std::string& outFolder);
 // `<game> --list-moddable`: the game's own files under assets/ that a mod can replace, simulation files marked. In a dev folder (no pack) says so
 int runListModdable();
 

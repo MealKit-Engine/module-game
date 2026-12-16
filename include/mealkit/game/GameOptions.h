@@ -85,6 +85,8 @@ struct WindowOptions {
     std::string makeModOut;    // --mod-out <file.pak>: where (default <id>.pak)
     std::string newModName;    // --new-mod <name>: write a mod folder to start from (game/ModPack.h) and exit
     bool listMods = false;     // --list-mods: what the user's mods folder holds and what became of each (game/ModPack.h), then exit
+    std::string extractAsset;  // --extract-asset <path|folder|all>: write the game's own files out of its pack (game/ModPack.h) and exit
+    std::string extractTo;     // --extract-to <folder>: where (default ./extracted)
     bool listModdable = false; // --list-moddable: the game's files a mod can replace, then exit
     std::string cookPath; // --cook: write the shipping pack and exit (game/Cook.h)
     bool cookWeb = false; // --cook-web: cook for the browser (smaller audio and textures, game/Cook.h)

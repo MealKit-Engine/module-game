@@ -189,6 +189,51 @@ void describeMods(size_t gamePacks) {
     }
 }
 
+bool extractAssets(const std::string& specIn, const std::string& outFolderIn, ExtractReport& report, std::string& error) {
+    report = ExtractReport{};
+    if (!packsMounted() || g_gamePacks == 0) return error = "this build has no game pack: its assets are already loose files in the project's assets/ folder", false;
+    std::string spec = specIn, out = outFolderIn.empty() ? std::string("extracted") : outFolderIn;
+    std::replace(spec.begin(), spec.end(), '\\', '/');
+    std::replace(out.begin(), out.end(), '\\', '/');
+    while (out.size() > 1 && out.back() == '/') out.pop_back();
+    while (spec.compare(0, 2, "./") == 0) spec.erase(0, 2);
+    while (!spec.empty() && spec.back() == '/') spec.pop_back();
+    if (spec.empty()) return error = "give a file, a folder under assets/ or \"all\"", false;
+    if (spec.find("..") != std::string::npos || spec[0] == '/' || spec.find(':') != std::string::npos) return error = "\"" + specIn + "\" is not a path under assets/", false;
+    if (spec != "all" && spec.compare(0, 7, "assets/") != 0 && spec != "assets") spec = "assets/" + spec;
+    const std::vector<std::vector<std::string>> entries = mountedPackEntries();
+    std::set<std::string> paths;
+    for (size_t i = 0; i < g_gamePacks && i < entries.size(); ++i)
+        for (const std::string& p : entries[i])
+            if (p.compare(0, 7, "assets/") == 0 && (spec == "all" || spec == "assets" || p == spec || p.compare(0, spec.size() + 1, spec + "/") == 0)) paths.insert(p);
+    if (paths.empty()) return error = "no file of the game matches \"" + specIn + "\" (--list-moddable lists them)", false;
+    for (const std::string& path : paths) {
+        const std::string target = out + "/" + path;
+        if (fileExists(target)) {
+            ++report.skipped;
+            continue;
+        }
+        std::string bytes;
+        if (!readTextFile(packRoot() + "/" + path, bytes)) return error = "cannot read " + path + " from the pack", false;
+        const size_t slash = target.find_last_of('/');
+        if (!createDirectories(target.substr(0, slash)) || !writeTextFile(target, bytes)) return error = "cannot write " + target, false;
+        ++report.written;
+    }
+    return true;
+}
+
+int runExtractAsset(const std::string& spec, const std::string& outFolder) {
+    ExtractReport r;
+    std::string error;
+    if (!extractAssets(spec, outFolder, r, error)) {
+        MEALKIT_ERROR("Extract: %s", error.c_str());
+        return 1;
+    }
+    MEALKIT_INFO("Extract: %zu file(s) written to %s", r.written, outFolder.empty() ? "extracted" : outFolder.c_str());
+    if (r.skipped) MEALKIT_INFO("Extract: %zu file(s) already there were kept", r.skipped);
+    return 0;
+}
+
 int runListMods(const std::string& modsFolder) {
     std::printf("Mods folder: %s\n", modsFolder.empty() ? "(none: this build has no pack, or modsFolder is off)" : modsFolder.c_str());
     const std::vector<ModStatus>& list = modStatuses();

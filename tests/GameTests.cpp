@@ -191,6 +191,43 @@ TEST_CASE(game, mod_status) {
     TEST_CHECK(game::runNewMod("bad name") != 0); // not a valid id: nothing is written
 }
 
+// --extract-asset: the game's own files come out of its pack (a mod doesn't change them), under assets/..., and a file already there is kept
+TEST_CASE(game, extract_assets) {
+    const std::string dir = executableDirectory() + "/test_extract";
+    removeFile(dir + "/out/assets/a.txt");
+    removeFile(dir + "/out/assets/ui/hud.ui");
+    removeFile(dir + "/out/assets/ui/menu.ui");
+    removeFile(dir + "/out/assets/b.txt");
+    createDirectories(dir);
+    std::string error;
+    PackWriter g;
+    g.add("assets/a.txt", "game a");
+    g.add("assets/b.txt", "game b");
+    g.add("assets/ui/hud.ui", std::string("bin\0ary", 7));
+    g.add("assets/ui/menu.ui", "menu");
+    g.add("mealkit.project", "name x"); // not under assets/: never extracted
+    TEST_CHECK(g.write(dir + "/game.pak", error));
+    PackWriter m;
+    m.add("assets/a.txt", "MOD a");
+    TEST_CHECK(m.write(dir + "/mod.pak", error));
+    TEST_CHECK(mountPack(dir + "/game.pak", error) && mountPack(dir + "/mod.pak", error, "assets/"));
+    game::describeMods(1); // the first pack is the game's
+    game::ExtractReport r;
+    std::string text;
+    TEST_CHECK(game::extractAssets("ui", dir + "/out", r, error) && r.written == 2 && r.skipped == 0);
+    TEST_CHECK(readTextFile(dir + "/out/assets/ui/hud.ui", text) && text == std::string("bin\0ary", 7)); // bytes as they are
+    TEST_CHECK(game::extractAssets("assets/a.txt", dir + "/out", r, error) && r.written == 1);
+    TEST_CHECK(fileExists(dir + "/out/assets/a.txt")); // (the command itself mounts no mods, so it writes the game's own version)
+    writeTextFile(dir + "/out/assets/b.txt", "my edit");
+    TEST_CHECK(game::extractAssets("all", dir + "/out", r, error) && r.written == 0 && r.skipped == 4);
+    TEST_CHECK(readTextFile(dir + "/out/assets/b.txt", text) && text == "my edit"); // kept
+    TEST_CHECK(!fileExists(dir + "/out/mealkit.project"));
+    TEST_CHECK(!game::extractAssets("nothing", dir + "/out", r, error) && error.find("no file") != std::string::npos);
+    TEST_CHECK(!game::extractAssets("../x", dir + "/out", r, error) && !game::extractAssets("/etc", dir + "/out", r, error));
+    unmountPacks();
+    TEST_CHECK(!game::extractAssets("all", dir + "/out", r, error)); // no pack mounted
+}
+
 TEST_CASE(game, gym_protocol) {
     game::gym::Request r;
     std::string error;
