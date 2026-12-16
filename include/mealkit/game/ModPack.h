@@ -20,6 +20,7 @@ struct ModPackReport {
     std::string pack;                   // the pack written
     std::string id, version;
     size_t files = 0;
+    std::vector<std::string> scripts;   // packed assets/scripts/*.wasm (file names; written to the .pak.info "scripts" line for the Manager)
     std::vector<std::string> simFiles;  // packed paths the simulation reads (scenes, tuning, tables, dialogue, game.compose)
 };
 

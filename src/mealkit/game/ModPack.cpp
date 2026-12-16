@@ -76,6 +76,7 @@ bool makeModPack(const std::string& folderIn, const std::string& outPack, ModPac
         pack.add(rel, bytes);
         ++report.files;
         if (readBySimulation(rel)) report.simFiles.push_back(rel);
+        if (rel.compare(0, 15, "assets/scripts/") == 0 && endsWith(rel, ".wasm")) report.scripts.push_back(rel.substr(15));
     }
     if (report.files == 0) return error = folder + "/assets has no files", false;
 
@@ -99,6 +100,11 @@ bool makeModPack(const std::string& folderIn, const std::string& outPack, ModPac
         std::string list;
         for (const PackNeed& n : manifest.needs) list += (list.empty() ? "" : ", ") + n.id + (n.minVersion.empty() ? "" : " >= " + n.minVersion);
         info += "needs = " + list + "\n";
+    }
+    if (!report.scripts.empty()) { // informational (readers ignore keys they don't know): lets the Manager say "script" without opening the pack
+        std::string list;
+        for (const std::string& name : report.scripts) list += (list.empty() ? "" : ", ") + name;
+        info += "scripts = " + list + "\n";
     }
     if (!writeTextFile(report.pack + ".info", info)) return error = "cannot write " + report.pack + ".info", false;
     return true;
