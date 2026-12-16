@@ -87,6 +87,11 @@ bool makeModPack(const std::string& folderIn, const std::string& outPack, ModPac
     if (!manifest.title.empty()) info += "title = " + manifest.title + "\n";
     if (manifest.order != 0) info += "order = " + std::to_string(manifest.order) + "\n";
     if (!manifest.needsEngine.empty()) info += "requires = " + manifest.needsEngine + "\n";
+    if (!manifest.needs.empty()) {
+        std::string list;
+        for (const PackNeed& n : manifest.needs) list += (list.empty() ? "" : ", ") + n.id + (n.minVersion.empty() ? "" : " >= " + n.minVersion);
+        info += "needs = " + list + "\n";
+    }
     if (!writeTextFile(report.pack + ".info", info)) return error = "cannot write " + report.pack + ".info", false;
     return true;
 }
@@ -112,6 +117,72 @@ namespace {
 size_t g_gamePacks = 0;
 } // namespace
 
+ModPlan planMods(const std::vector<ModCandidate>& candidates, const std::vector<PackManifest>& mounted, const std::vector<std::string>& disabled) {
+    ModPlan plan;
+    std::map<std::string, std::string> available;       // id -> version of what is mounted or still a candidate
+    std::map<std::string, std::string> rejectedReason;  // id -> why it was rejected
+    std::vector<bool> out(candidates.size(), false);
+    for (const PackManifest& m : mounted) available.emplace(m.id, m.version);
+    for (const ModCandidate& c : candidates) available.emplace(c.manifest.id, c.manifest.version);
+    const auto isDisabled = [&](const std::string& id) { return std::find(disabled.begin(), disabled.end(), id) != disabled.end(); };
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (size_t i = 0; i < candidates.size(); ++i) {
+            if (out[i]) continue;
+            const PackManifest& m = candidates[i].manifest;
+            std::string why;
+            for (const PackNeed& n : m.needs) {
+                const auto it = available.find(n.id);
+                if (it == available.end()) {
+                    if (rejectedReason.count(n.id)) why = "needs " + n.id + ", which was skipped";
+                    else if (isDisabled(n.id)) why = "needs " + n.id + ", which is switched off";
+                    else why = "needs the mod " + n.id + ", which isn't installed";
+                } else if (!n.minVersion.empty() && (it->second.empty() || !engineAtLeast(it->second, n.minVersion))) {
+                    why = "needs " + n.id + " " + n.minVersion + " or newer (" + (it->second.empty() ? std::string("this one has no version") : "installed: " + it->second) + ")";
+                }
+                if (!why.empty()) break;
+            }
+            if (why.empty()) continue;
+            out[i] = true;
+            rejectedReason[m.id] = why;
+            const auto own = available.find(m.id);
+            if (own != available.end() && own->second == m.version) available.erase(own);
+            plan.rejected.push_back({candidates[i], why});
+            changed = true;
+        }
+    }
+    std::set<std::string> placed;
+    for (const PackManifest& m : mounted) placed.insert(m.id);
+    for (size_t left = 0;;) {
+        left = 0;
+        size_t next = candidates.size();
+        for (size_t i = 0; i < candidates.size(); ++i) {
+            if (out[i]) continue;
+            ++left;
+            if (next != candidates.size()) continue;
+            bool ready = true;
+            for (const PackNeed& n : candidates[i].manifest.needs) ready = ready && placed.count(n.id);
+            if (ready) next = i;
+        }
+        if (left == 0) break;
+        if (next == candidates.size()) { // what is left needs each other
+            std::string names;
+            for (size_t i = 0; i < candidates.size(); ++i)
+                if (!out[i]) names += (names.empty() ? "" : ", ") + candidates[i].manifest.id;
+            for (size_t i = 0; i < candidates.size(); ++i)
+                if (!out[i]) {
+                    out[i] = true;
+                    plan.rejected.push_back({candidates[i], "needs itself through a circle of mods (" + names + ")"});
+                }
+            break;
+        }
+        out[next] = true;
+        placed.insert(candidates[next].manifest.id);
+        plan.order.push_back(candidates[next]);
+    }
+    return plan;
+}
+
 int runNewMod(const std::string& name) {
     if (!validPackId(name)) {
         MEALKIT_ERROR("Mod: \"%s\" is not a valid mod name (1-48 letters, digits, _ . -)", name.c_str());
@@ -133,7 +204,9 @@ int runNewMod(const std::string& name) {
         "# Mods load from the lowest order to the highest; the later one wins when two replace one file\n"
         "order = 0\n"
         "# The engine version the mod needs, like 0.9\n"
-        "#requires = 0.9\n";
+        "#requires = 0.9\n"
+        "# Other mods this one is built on: they load first, and this one is skipped without them. \"id\" or \"id >= 1.2\"\n"
+        "#needs = base-mod, ui-pack >= 1.2\n";
     if (!writeTextFile(name + "/mod.info", info)) {
         MEALKIT_ERROR("Mod: cannot write %s/mod.info", name.c_str());
         return 1;

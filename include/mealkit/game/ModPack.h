@@ -1,5 +1,7 @@
 #pragma once
 
+#include "mealkit/platform/Pack.h"
+
 #include <string>
 #include <vector>
 
@@ -28,6 +30,25 @@ int runMakeMod(const std::string& folder, const std::string& outPack);
 
 // True for packed paths the simulation reads (scenes, tuning, tables, dialogue, game.compose): they join the content hash
 bool readBySimulation(const std::string& path);
+
+// Mod dependencies (PackManifest::needs; docs/DECISIONS.md 2026-12-16 "Mod dependencies"). Decides which of the candidate mods mount and in what order:
+// a mod mounts only when every id it needs is mounted (a game pack or an earlier mod) at the version it asks for, and after those mods; the rest keep
+// the order they came in (manifest order, then id). A mod whose need is missing, too old, switched off or itself skipped is rejected with the reason,
+// and so is every mod of a circular need
+struct ModCandidate {
+    PackManifest manifest;
+    std::string file;
+};
+struct ModRejected {
+    ModCandidate mod;
+    std::string reason;
+};
+struct ModPlan {
+    std::vector<ModCandidate> order;
+    std::vector<ModRejected> rejected;
+};
+// candidates: in their load order; mounted: the packs mounted already (the game's); disabled: ids switched off (only to word a reason)
+ModPlan planMods(const std::vector<ModCandidate>& candidates, const std::vector<PackManifest>& mounted, const std::vector<std::string>& disabled);
 
 // `<game> --new-mod <name>`: writes <name>/mod.info (every key, with comments) and <name>/assets/ in the current folder. Refuses a name that
 // isn't a valid mod id or a folder that exists. Exit code (0 = written)

@@ -228,6 +228,60 @@ TEST_CASE(game, extract_assets) {
     TEST_CHECK(!game::extractAssets("all", dir + "/out", r, error)); // no pack mounted
 }
 
+// needs: dependencies decide what mounts and in what order; a missing, too old, switched-off or skipped need rejects the mod, a circle rejects its members
+TEST_CASE(game, mod_needs) {
+    const auto mod = [](const char* id, const char* version, std::initializer_list<PackNeed> needs, int order = 0) {
+        game::ModCandidate c;
+        c.manifest.id = id;
+        c.manifest.version = version;
+        c.manifest.order = order;
+        c.manifest.needs = needs;
+        c.file = std::string(id) + ".pak";
+        return c;
+    };
+    PackManifest base;
+    base.id = "coop";
+    base.version = "1.0";
+    // Load order a, b, c (by order, then id): a needs c and b needs a, so the mounting order is c, a, b
+    game::ModPlan plan = game::planMods({mod("a", "1", {{"c", ""}}), mod("b", "1", {{"a", "1.0"}}), mod("c", "2.1", {})}, {base}, {});
+    TEST_CHECK(plan.rejected.empty() && plan.order.size() == 3);
+    TEST_CHECK(plan.order[0].manifest.id == "c" && plan.order[1].manifest.id == "a" && plan.order[2].manifest.id == "b");
+    // Without needs the given order stays; a need on a game pack (DLC) is met by the mounted one
+    plan = game::planMods({mod("x", "", {}), mod("y", "", {{"coop", "0.9"}})}, {base}, {});
+    TEST_CHECK(plan.order.size() == 2 && plan.order[0].manifest.id == "x");
+    // Missing, too old, switched off; and a mod that needs a rejected one is rejected with that reason
+    plan = game::planMods({mod("m1", "", {{"nope", ""}}), mod("m2", "", {{"c", "3"}}), mod("m3", "", {{"off", ""}}), mod("m4", "", {{"m1", ""}}), mod("c", "2.1", {})}, {base}, {"off"});
+    TEST_CHECK(plan.order.size() == 1 && plan.order[0].manifest.id == "c" && plan.rejected.size() == 4);
+    const auto reasonOf = [&](const char* id) {
+        for (const auto& r : plan.rejected)
+            if (r.mod.manifest.id == id) return r.reason;
+        return std::string();
+    };
+    TEST_CHECK(reasonOf("m1").find("isn't installed") != std::string::npos);
+    TEST_CHECK(reasonOf("m2").find("3 or newer") != std::string::npos && reasonOf("m2").find("2.1") != std::string::npos);
+    TEST_CHECK(reasonOf("m3").find("switched off") != std::string::npos);
+    TEST_CHECK(reasonOf("m4").find("which was skipped") != std::string::npos);
+    // A circle, with one mod outside it that still mounts
+    plan = game::planMods({mod("p", "", {{"q", ""}}), mod("q", "", {{"p", ""}}), mod("r", "", {})}, {base}, {});
+    TEST_CHECK(plan.order.size() == 1 && plan.order[0].manifest.id == "r" && plan.rejected.size() == 2 && plan.rejected[0].reason.find("circle") != std::string::npos);
+
+    // The manifest: the needs key, kept by --make-mod
+    const std::string dir = executableDirectory() + "/test_mod_needs";
+    createDirectories(dir + "/m/assets");
+    writeTextFile(dir + "/m/assets/a.txt", "x");
+    writeTextFile(dir + "/m/mod.info", "id = ui-pack\nneeds = base-mod, theme >= 1.2\n");
+    game::ModPackReport r;
+    std::string error;
+    TEST_CHECK(game::makeModPack(dir + "/m", dir + "/ui-pack.pak", r, error));
+    PackManifest m;
+    TEST_CHECK(readPackManifest(dir + "/ui-pack.pak", m, error) && m.needs.size() == 2 && m.needs[0].id == "base-mod" && m.needs[0].minVersion.empty() &&
+               m.needs[1].id == "theme" && m.needs[1].minVersion == "1.2");
+    for (const char* bad : {"needs = bad id", "needs = a >= x", "needs = ui-pack"}) {
+        writeTextFile(dir + "/m/mod.info", std::string("id = ui-pack\n") + bad + "\n");
+        TEST_CHECK(!game::makeModPack(dir + "/m", dir + "/ui-pack2.pak", r, error) && error.find("needs") != std::string::npos);
+    }
+}
+
 TEST_CASE(game, gym_protocol) {
     game::gym::Request r;
     std::string error;

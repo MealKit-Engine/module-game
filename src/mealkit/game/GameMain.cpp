@@ -235,6 +235,31 @@ void mountSortedPacks(const std::vector<std::string>& files, bool isMod, const s
         } else MEALKIT_FATAL("Cannot read the game data: %s", error.c_str());
     }
     std::stable_sort(sorted.begin(), sorted.end(), [](const auto& a, const auto& b) { return a.first.order != b.first.order ? a.first.order < b.first.order : a.first.id < b.first.id; });
+    if (isMod) { // switched-off mods drop out, then the dependencies (needs) decide what mounts and in what order
+        const auto skipListed = [&](const PackManifest& m, const std::string& file, bool off, const std::string& why) {
+            ModStatus st;
+            st.file = file;
+            st.id = m.id;
+            st.version = m.version;
+            st.title = m.title;
+            st.order = m.order;
+            st.disabled = off;
+            st.reason = why;
+            if (!off) MEALKIT_WARN("Mod skipped: %s: %s", m.id.c_str(), why.c_str());
+            modStatuses().push_back(std::move(st));
+        };
+        std::vector<ModCandidate> candidates;
+        for (auto& [m, file] : sorted) {
+            if (std::find(disabled.begin(), disabled.end(), m.id) != disabled.end()) {
+                MEALKIT_INFO("Mod disabled: %s (listed in mods/disabled.txt)", m.id.c_str());
+                skipListed(m, file, true, "listed in mods/disabled.txt");
+            } else candidates.push_back({m, file});
+        }
+        const ModPlan plan = planMods(candidates, mountedPackManifests(), disabled);
+        for (const ModRejected& r : plan.rejected) skipListed(r.mod.manifest, r.mod.file, false, r.reason);
+        sorted.clear();
+        for (const ModCandidate& c : plan.order) sorted.emplace_back(c.manifest, c.file);
+    }
     for (const auto& [m, file] : sorted) {
         ModStatus st;
         if (isMod) {
@@ -249,13 +274,6 @@ void mountSortedPacks(const std::vector<std::string>& files, bool isMod, const s
             st.reason = why;
             modStatuses().push_back(st);
         };
-        if (isMod && std::find(disabled.begin(), disabled.end(), m.id) != disabled.end()) {
-            MEALKIT_INFO("Mod disabled: %s (listed in mods/disabled.txt)", m.id.c_str());
-            st.disabled = true;
-            st.reason = "listed in mods/disabled.txt";
-            modStatuses().push_back(st);
-            continue;
-        }
         bool duplicate = false;
         for (const PackManifest& mounted : mountedPackManifests()) duplicate = duplicate || mounted.id == m.id;
         if (duplicate && isMod) {
