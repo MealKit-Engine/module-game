@@ -29,6 +29,7 @@
 #include "mealkit/game/Benchmark.h"
 #include "mealkit/game/BugReport.h"
 #include "mealkit/game/Cook.h"
+#include "mealkit/game/ModPack.h"
 #include "mealkit/game/DevCommands.h"
 #include "mealkit/game/FrameStats.h"
 #include "mealkit/game/DesyncDump.h"
@@ -236,7 +237,7 @@ void mountSortedPacks(const std::vector<std::string>& files, bool isMod) {
             continue;
         }
         std::string error;
-        if (mountPack(file, error))
+        if (mountPack(file, error, isMod ? "assets/" : ""))
             MEALKIT_INFO("Pack: %s (id %s %s, order %d, content %016llx)", file.c_str(), m.id.c_str(), m.version.c_str(), m.order,
                          static_cast<unsigned long long>(mountedPackHash()));
         else if (isMod) MEALKIT_WARN("Mod skipped: %s", error.c_str());
@@ -269,6 +270,7 @@ int runGame(int argc, char** argv, const GameMainSpec& spec) {
         printBuildStamp();
         return 1;
     }
+    if (!win.makeModFolder.empty()) return runMakeMod(win.makeModFolder, win.makeModOut);
     if (!win.cookPath.empty()) return cookGame(win.cookPath, win.cookWeb) ? 0 : 1;
     if (std::string error; win.packPath.empty() && !downloadGamePack(spec.module->name, error))
         MEALKIT_FATAL("Cannot download the game data: %s", error.c_str()); // browser only

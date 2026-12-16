@@ -81,6 +81,8 @@ struct WindowOptions {
     f64 benchmarkSeconds = 0.0; // --benchmark [seconds]: benchmark mode if not 0 (mealkit/game/Benchmark.h)
     f64 benchmarkWarmup = 3.0;  // --benchmark-warmup <seconds>: time after match start that is not measured (0: measure from the start, for load hitches)
     std::string benchmarkPath = "benchmark.txt";
+    std::string makeModFolder; // --make-mod <folder>: pack a mod folder (game/ModPack.h) and exit
+    std::string makeModOut;    // --mod-out <file.pak>: where (default <id>.pak)
     std::string cookPath; // --cook: write the shipping pack and exit (game/Cook.h)
     bool cookWeb = false; // --cook-web: cook for the browser (smaller audio and textures, game/Cook.h)
     std::string packPath; // --pack: mount this pack instead of the *.pak next to the exe (play the cooked game in a dev build)

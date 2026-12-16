@@ -12,6 +12,8 @@
 #include "mealkit/core/Random.h"
 #include "mealkit/game/Gym.h"
 #include "mealkit/game/InputRecord.h"
+#include "mealkit/game/ModPack.h"
+#include "mealkit/platform/Pack.h"
 #include "mealkit/game/Scenario.h"
 #if MEALKIT_TEST_FRONT // front end (bug reports, audio): not in the Linux/macOS headless build
 #include "mealkit/game/BugReport.h"
@@ -106,6 +108,48 @@ TEST_CASE(game, scenario) {
     TEST_CHECK(game::loadScenario(path, sc, error) && sc.checks.size() == 2 && sc.checks[0].tick == 1 &&
                sc.checks[0].path == "phase" && sc.checks[0].expected == "Playing" && sc.checks[1].path == "height");
     removeFile(path);
+}
+
+// --make-mod: a folder of assets/... becomes a mod pack with its manifest; anything outside assets/ and models (which need the cook step) are
+// refused; the files the simulation reads are named
+TEST_CASE(game, make_mod) {
+    const std::string dir = executableDirectory() + "/test_make_mod";
+    const auto put = [&](const std::string& rel, const std::string& text) {
+        createDirectories(dir + "/" + rel.substr(0, rel.find_last_of('/')));
+        writeTextFile(dir + "/" + rel, text);
+    };
+    put("view/assets/strings/en.txt", "#name = English\n");
+    put("view/assets/sounds/boing.wav", "RIFF");
+    put("view/mod.info", "id = pirate\nversion = 0.3\ntitle = Pirate\norder = 7\n");
+    game::ModPackReport r;
+    std::string error;
+    TEST_CHECK(game::makeModPack(dir + "/view", dir + "/out/pirate.pak", r, error));
+    TEST_CHECK(r.files == 2 && r.id == "pirate" && r.version == "0.3" && r.simFiles.empty());
+    PackManifest m;
+    TEST_CHECK(readPackManifest(dir + "/out/pirate.pak", m, error) && m.id == "pirate" && m.version == "0.3" && m.title == "Pirate" && m.order == 7);
+    TEST_CHECK(mountPack(dir + "/out/pirate.pak", error, "assets/"));
+    std::string text;
+    TEST_CHECK(readTextFile(dir + "/out/assets/strings/en.txt", text) && text == "#name = English\n");
+    unmountPacks();
+
+    // No mod.info: the folder name is the id, and the default file name is <id>.pak in the current folder (given here)
+    put("tunes/assets/tuning/game.tuning", "speed 2\n");
+    put("tunes/assets/dialogue/npc.dialogue", "hi\n");
+    TEST_CHECK(game::makeModPack(dir + "/tunes/", dir + "/out/tunes.pak", r, error));
+    TEST_CHECK(r.id == "tunes" && r.simFiles.size() == 2);
+    TEST_CHECK(readPackManifest(dir + "/out/tunes.pak", m, error) && m.id == "tunes");
+
+    // Refused: outside assets/, models, no assets/, an id that isn't one
+    put("bad1/assets/a.txt", "x");
+    put("bad1/mealkit.project", "relay evil\n");
+    TEST_CHECK(!game::makeModPack(dir + "/bad1", dir + "/out/bad1.pak", r, error) && error.find("mealkit.project") != std::string::npos);
+    put("bad2/assets/models/tree.glb", "glTF");
+    TEST_CHECK(!game::makeModPack(dir + "/bad2", dir + "/out/bad2.pak", r, error) && error.find("tree.glb") != std::string::npos);
+    createDirectories(dir + "/bad3");
+    TEST_CHECK(!game::makeModPack(dir + "/bad3", dir + "/out/bad3.pak", r, error) && error.find("assets/") != std::string::npos);
+    put("bad 4/assets/a.txt", "x");
+    TEST_CHECK(!game::makeModPack(dir + "/bad 4", dir + "/out/bad4.pak", r, error) && error.find("not valid") != std::string::npos);
+    TEST_CHECK(!fileExists(dir + "/out/bad1.pak") && !fileExists(dir + "/out/bad2.pak") && !fileExists(dir + "/out/bad4.pak"));
 }
 
 TEST_CASE(game, gym_protocol) {
