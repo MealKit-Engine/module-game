@@ -90,6 +90,9 @@ void printGameUsage(const char* name, bool headless) {
                 "  --benchmark-out <txt>  benchmark report path (default benchmark.txt)\n"
                 "  --make-mod <folder>    pack a mod folder (assets/... and mod.info) into <id>.pak and exit; see docs/MODDING.md\n"
                 "  --mod-out <file.pak>   with --make-mod: where to write the mod pack\n"
+                "  --new-mod <name>       write <name>/mod.info and <name>/assets/ to start a mod from, and exit\n"
+                "  --list-mods            list the packs in the mods folder and what became of each (loaded, disabled, skipped), and exit\n"
+                "  --list-moddable        list the game's files a mod can replace (simulation files marked), and exit\n"
                 "  --cook <out.pak>       cook the assets the game reaches into a pack and exit (development builds; build.bat Export runs it)\n"
                 "  --cook-web             with --cook: cook for the browser (ADPCM audio, webHalfTextures at half size)\n"
                 "  --pack <file.pak>      play from this pack instead of the assets folder (default: the .pak next to the exe)\n"
@@ -204,6 +207,9 @@ bool parseGameArgs(int argc, char** argv, MatchOptions& o, WindowOptions* window
         else if (a == "--benchmark-out" && next(v)) w.benchmarkPath = v;
         else if (a == "--make-mod" && next(v)) w.makeModFolder = v;
         else if (a == "--mod-out" && next(v)) w.makeModOut = v;
+        else if (a == "--new-mod" && next(v)) w.newModName = v;
+        else if (a == "--list-mods") w.listMods = true;
+        else if (a == "--list-moddable") w.listModdable = true;
         else if (a == "--cook" && next(v)) w.cookPath = v;
         else if (a == "--cook-web") w.cookWeb = true;
         else if (a == "--pack" && next(v)) w.packPath = v;

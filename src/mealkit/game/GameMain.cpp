@@ -219,46 +219,84 @@ void printBuildStamp() {
 
 // Mounts files sorted by manifest order then id. The game's own packs must work (fatal); a mod that doesn't (bad manifest, needs a newer engine,
 // an id already mounted, can't be read) is skipped with a warning
-void mountSortedPacks(const std::vector<std::string>& files, bool isMod) {
+void mountSortedPacks(const std::vector<std::string>& files, bool isMod, const std::vector<std::string>& disabled = {}) {
     std::vector<std::pair<PackManifest, std::string>> sorted;
     for (const std::string& f : files) {
         PackManifest m;
         std::string error;
         if (readPackManifest(f, m, error)) sorted.emplace_back(std::move(m), f);
-        else if (isMod) MEALKIT_WARN("Mod skipped: %s", error.c_str());
-        else MEALKIT_FATAL("Cannot read the game data: %s", error.c_str());
+        else if (isMod) {
+            MEALKIT_WARN("Mod skipped: %s", error.c_str());
+            ModStatus st;
+            st.file = f;
+            st.id = f.substr(f.find_last_of('/') + 1);
+            st.reason = error;
+            modStatuses().push_back(std::move(st));
+        } else MEALKIT_FATAL("Cannot read the game data: %s", error.c_str());
     }
     std::stable_sort(sorted.begin(), sorted.end(), [](const auto& a, const auto& b) { return a.first.order != b.first.order ? a.first.order < b.first.order : a.first.id < b.first.id; });
     for (const auto& [m, file] : sorted) {
+        ModStatus st;
+        if (isMod) {
+            st.file = file;
+            st.id = m.id;
+            st.version = m.version;
+            st.title = m.title;
+            st.order = m.order;
+        }
+        const auto skip = [&](const std::string& why) {
+            MEALKIT_WARN("Mod skipped: %s", why.c_str());
+            st.reason = why;
+            modStatuses().push_back(st);
+        };
+        if (isMod && std::find(disabled.begin(), disabled.end(), m.id) != disabled.end()) {
+            MEALKIT_INFO("Mod disabled: %s (listed in mods/disabled.txt)", m.id.c_str());
+            st.disabled = true;
+            st.reason = "listed in mods/disabled.txt";
+            modStatuses().push_back(st);
+            continue;
+        }
         bool duplicate = false;
         for (const PackManifest& mounted : mountedPackManifests()) duplicate = duplicate || mounted.id == m.id;
         if (duplicate && isMod) {
-            MEALKIT_WARN("Mod skipped: %s has the id %s of a pack already mounted", file.c_str(), m.id.c_str());
+            skip(file + " has the id " + m.id + " of a pack already mounted");
             continue;
         }
         std::string error;
-        if (mountPack(file, error, isMod ? "assets/" : ""))
+        if (mountPack(file, error, isMod ? "assets/" : "")) {
             MEALKIT_INFO("Pack: %s (id %s %s, order %d, content %016llx)", file.c_str(), m.id.c_str(), m.version.c_str(), m.order,
                          static_cast<unsigned long long>(mountedPackHash()));
-        else if (isMod) MEALKIT_WARN("Mod skipped: %s", error.c_str());
+            if (isMod) {
+                st.mounted = true;
+                modStatuses().push_back(st);
+            }
+        } else if (isMod) skip(error);
         else MEALKIT_FATAL("Cannot read the game data: %s", error.c_str());
     }
 }
 
+static std::string g_modsFolder; // the mods folder in use, empty when none is read
+
 void mountGamePacks(const std::string& explicitPack, bool mods) {
+    modStatuses().clear();
+    g_modsFolder.clear();
     std::vector<std::string> packs;
     if (!explicitPack.empty()) packs.push_back(explicitPack);
     else
         for (const std::string& f : listFiles(executableDirectory(), ".pak")) packs.push_back(executableDirectory() + "/" + f);
     mountSortedPacks(packs, false);
+    const size_t gamePacks = mountedPackManifests().size();
+    describeMods(gamePacks); // also tells --list-moddable which packs are the game's
     if (!mods || !packsMounted()) return; // a dev folder has no pack: its assets come from the disk, and a mod pack would take over the root
     ProjectFile project;
     const std::string projectFile = findAsset(kProjectFileName);
     if (projectFile.empty() || !loadProjectFile(projectFile, project) || !project.settings.modsFolder) return;
     const std::string dir = userFolder(project.settings) + "/mods";
+    g_modsFolder = dir;
     std::vector<std::string> files;
     for (const std::string& f : listFiles(dir, ".pak")) files.push_back(dir + "/" + f);
-    if (!files.empty()) mountSortedPacks(files, true);
+    if (!files.empty()) mountSortedPacks(files, true, readDisabledMods(dir));
+    describeMods(gamePacks);
 }
 
 int runGame(int argc, char** argv, const GameMainSpec& spec) {
@@ -271,10 +309,13 @@ int runGame(int argc, char** argv, const GameMainSpec& spec) {
         return 1;
     }
     if (!win.makeModFolder.empty()) return runMakeMod(win.makeModFolder, win.makeModOut);
+    if (!win.newModName.empty()) return runNewMod(win.newModName);
     if (!win.cookPath.empty()) return cookGame(win.cookPath, win.cookWeb) ? 0 : 1;
     if (std::string error; win.packPath.empty() && !downloadGamePack(spec.module->name, error))
         MEALKIT_FATAL("Cannot download the game data: %s", error.c_str()); // browser only
     mountGamePacks(win.packPath, !win.noMods);
+    if (win.listMods) return runListMods(g_modsFolder);
+    if (win.listModdable) return runListModdable();
     if (win.systemInfo) return printSystemInfo();
     if (win.benchmarkSeconds > 0.0) { // benchmark: the same match every time (fixed seed + bots), no display sync, no sound
         if (opt.mode != MatchOptions::Mode::Offline) {
