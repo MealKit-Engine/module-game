@@ -1,5 +1,7 @@
 #include "mealkit/game/Cook.h"
 
+#include "mealkit/game/ModPack.h"
+
 #include "mealkit/asset/Cooked.h"
 #include "mealkit/render/Environment.h"
 #include "mealkit/render/TextureCache.h"
@@ -45,6 +47,37 @@ bool binary(std::string_view p) {
     for (const char* ext : {".glb", ".png", ".jpg", ".jpeg", ".wav", ".ogg", ".hdr", ".otf", ".ttf", ".mkprobe", ".bin", ".cube"})
         if (endsWith(p, ext)) return true;
     return false;
+}
+
+// A source the cook step converts: glTF/glb (a model, camera clips or both) and Radiance HDR (an environment). Each result is an entry
+// "<source path><suffix>" (asset/Cooked.h); shared by cookGame and the mod cook (runCookMod)
+struct CookedEntry {
+    std::string suffix, bytes;
+    bool compress = true; // RGB9E5 texels barely compress
+};
+bool convertible(std::string_view p) { return endsWith(p, ".glb") || endsWith(p, ".gltf") || endsWith(p, ".hdr"); }
+
+// false and a reason if nothing could be made of it
+bool cookSource(const std::string& file, std::vector<CookedEntry>& out, std::string& error) {
+    out.clear();
+    if (endsWith(file, ".hdr")) {
+        render::EnvironmentMap env;
+        std::string bytes;
+        if (!render::loadEnvironment(file, env, error)) return false;
+        const std::string cache = render::environmentCacheFile(file);
+        if (cache.empty() || !readTextFile(cache, bytes)) return error = "cannot read the baked cache", false;
+        out.push_back({asset::kCookedEnvironmentSuffix, std::move(bytes), false});
+        return true;
+    }
+    asset::CookedModel model;
+    std::string modelError, cameraError;
+    const bool isModel = asset::importModel(file, model, &render::loadCompressedTexture, modelError);
+    if (isModel) out.push_back({asset::kCookedModelSuffix, asset::writeCookedModel(model), true});
+    std::vector<asset::CameraClip> clips;
+    const bool isCamera = asset::loadCameraClips(file, clips, cameraError);
+    if (isCamera) out.push_back({asset::kCookedCameraSuffix, asset::writeCameraClips(clips), true});
+    if (!isModel && !isCamera) return error = modelError, false;
+    return true;
 }
 
 // Data the engine opens by fixed name or by folder, always packed (small text and fonts)
@@ -503,28 +536,14 @@ bool cookGame(const std::string& outPack, bool web) {
         const auto chunkIt = chunkOf.find(p);
         const u32 chunk = chunkIt == chunkOf.end() ? 0 : chunkIt->second;
         const std::string file = projectDir + "/" + packed;
-        if (endsWith(p, ".glb") || endsWith(p, ".gltf")) {
-            asset::CookedModel model;
-            std::string modelError, cameraError;
-            const bool isModel = asset::importModel(file, model, &render::loadCompressedTexture, modelError);
-            if (isModel) pack.add(packed + asset::kCookedModelSuffix, asset::writeCookedModel(model), true, chunk);
-            std::vector<asset::CameraClip> clips;
-            const bool isCamera = asset::loadCameraClips(file, clips, cameraError);
-            if (isCamera) pack.add(packed + asset::kCookedCameraSuffix, asset::writeCameraClips(clips), true, chunk);
-            if (!isModel && !isCamera) {
-                MEALKIT_WARN("Cook: %s: %s", p.c_str(), modelError.c_str());
+        if (convertible(p)) {
+            std::vector<CookedEntry> cooked;
+            if (!cookSource(file, cooked, error)) {
+                MEALKIT_WARN("Cook: %s: %s", p.c_str(), error.c_str());
                 ++failed;
+                continue;
             }
-            continue;
-        }
-        if (endsWith(p, ".hdr")) {
-            render::EnvironmentMap env;
-            std::string bytes;
-            const std::string cache = render::loadEnvironment(file, env, error) ? render::environmentCacheFile(file) : std::string();
-            if (cache.empty() || !readTextFile(cache, bytes)) {
-                MEALKIT_WARN("Cook: %s: %s", p.c_str(), cache.empty() ? error.c_str() : "cannot read the baked cache");
-                ++failed;
-            } else pack.add(packed + asset::kCookedEnvironmentSuffix, bytes, false, chunk); // RGB9E5 texels barely compress
+            for (CookedEntry& e : cooked) pack.add(packed + e.suffix, e.bytes, e.compress, chunk);
             continue;
         }
         if (const auto it = webBytes.find(p); it != webBytes.end()) {
@@ -601,11 +620,59 @@ bool cookGame(const std::string& outPack, bool web) {
     return true;
 }
 
+// mealkit_modcook <mod folder>: writes the cooked siblings of the glTF, glb and HDR files under <folder>/assets ("tree.glb" -> "tree.glb.mkmodel", ".mkcam";
+// "sky.hdr" -> "sky.hdr.mkenv"), which --make-mod packs in place of the sources. A sibling at least as new as its source is left alone
+int runCookMod(const std::string& folderIn) {
+    std::string folder = folderIn;
+    std::replace(folder.begin(), folder.end(), '\\', '/');
+    while (folder.size() > 1 && folder.back() == '/') folder.pop_back();
+    if (!directoryExists(folder + "/assets")) {
+        MEALKIT_ERROR("ModCook: %s has no assets/ folder", folder.c_str());
+        return 1;
+    }
+    std::vector<std::string> files;
+    walk(folder + "/assets", "assets/", files);
+    size_t made = 0, current = 0, failed = 0;
+    for (const std::string& rel : files) {
+        if (!convertible(rel)) continue;
+        const std::string file = folder + "/" + rel;
+        bool upToDate = false; // a model has a .mkmodel, camera clips a .mkcam, a glTF with both has both
+        for (const char* suffix : {asset::kCookedEnvironmentSuffix, asset::kCookedModelSuffix, asset::kCookedCameraSuffix})
+            if (fileExists(file + suffix) && fileWriteTime(file + suffix) >= fileWriteTime(file)) upToDate = true;
+        if (upToDate) {
+            ++current;
+            continue;
+        }
+        std::vector<CookedEntry> cooked;
+        std::string error;
+        if (!cookSource(file, cooked, error)) {
+            MEALKIT_ERROR("ModCook: %s: %s", rel.c_str(), error.c_str());
+            ++failed;
+            continue;
+        }
+        for (const CookedEntry& e : cooked) {
+            if (!writeTextFile(file + e.suffix, e.bytes)) {
+                MEALKIT_ERROR("ModCook: cannot write %s%s", rel.c_str(), e.suffix.c_str());
+                ++failed;
+            }
+        }
+        ++made;
+    }
+    MEALKIT_INFO("ModCook: %zu file(s) cooked, %zu already up to date%s", made, current, failed ? ", some failed (see above)" : "");
+    if (made + current == 0 && failed == 0) MEALKIT_INFO("ModCook: nothing to cook: no .glb, .gltf or .hdr under %s/assets", folder.c_str());
+    return failed ? 1 : 0;
+}
+
 #else
 
 bool cookGame(const std::string&, bool) {
     MEALKIT_WARN("--cook needs a development build (build.bat), shipping builds don't read source assets");
     return false;
+}
+
+int runCookMod(const std::string&) {
+    MEALKIT_ERROR("ModCook needs a development build: shipping builds don't read glTF or HDR files");
+    return 1;
 }
 
 #endif

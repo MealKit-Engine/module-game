@@ -39,7 +39,7 @@ bool needsCook(const std::string& path) {
 
 // Files the simulation reads (they join the content hash): scenes, tuning, tables, dialogue, game.compose
 bool readBySimulation(const std::string& path) {
-    for (const char* ext : {".scene", ".tuning", ".table", ".dialogue", ".compose"})
+    for (const char* ext : {".scene", ".tuning", ".table", ".dialogue", ".compose", ".mkmodel"}) // a model's collision is part of the content hash
         if (endsWith(path, ext)) return true;
     return path.find("/dialogue/") != std::string::npos;
 }
@@ -60,9 +60,17 @@ bool makeModPack(const std::string& folderIn, const std::string& outPack, ModPac
         if (rel == "mod.info") continue;
         if (rel.compare(0, 7, "assets/") != 0)
             return error = rel + ": a mod can only carry files under assets/ (mod.info is the one exception)", false;
-        if (needsCook(rel))
-            return error = rel + ": models, cameras and HDR images are converted when the game is cooked, and a shipping game can't read them as they are. "
-                                 "This version of --make-mod can't carry them yet", false;
+        if (needsCook(rel)) { // the cooked siblings (mealkit_modcook) go in, the source stays out
+            const bool env = endsWith(rel, ".hdr");
+            const auto has = [&](const char* suffix) { return std::binary_search(files.begin(), files.end(), rel + suffix); };
+            if (!(env ? has(".mkenv") : has(".mkmodel") || has(".mkcam")))
+                return error = rel + ": models, cameras and HDR images are converted when the game is cooked, and a shipping game can't read them as they are. "
+                               "Run mealkit_modcook " + folder + " first: it writes the converted files beside them", false;
+            const std::string first = rel + (env ? ".mkenv" : has(".mkmodel") ? ".mkmodel" : ".mkcam");
+            if (fileWriteTime(folder + "/" + first) < fileWriteTime(folder + "/" + rel))
+                return error = rel + " is newer than " + first + ": run mealkit_modcook " + folder + " again", false;
+            continue;
+        }
         std::string bytes;
         if (!readTextFile(folder + "/" + rel, bytes)) return error = "cannot read " + folder + "/" + rel, false;
         pack.add(rel, bytes);

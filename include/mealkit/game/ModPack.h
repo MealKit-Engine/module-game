@@ -9,8 +9,9 @@
 // Packs a mod folder into a mod pack, in every build (no development build needed):
 //   <folder>/assets/...   the content, packed under the same paths
 //   <folder>/mod.info     optional manifest (platform/Pack.h PackManifest keys: id, version, title, order, requires); the id defaults to the folder name
-// Anything else in the folder is refused (a mod only carries assets/, the project file has settings like the relay address). So are
-// kinds the cook step converts and shipping builds can't read as they are: glTF models and cameras, HDR environments (cook the game instead).
+// Anything else in the folder is refused (a mod only carries assets/, the project file has settings like the relay address). glTF models and
+// cameras and HDR environments are kinds the cook step converts and shipping builds can't read as they are: run `mealkit_modcook <folder>` first
+// (runCookMod below), which writes "<file>.mkmodel", ".mkcam" and ".mkenv" beside them; those are packed and the sources are left out.
 // Writes <out> (default <id>.pak in the current folder) and <out>.info (mod.info, or just the id). The report names the files that the
 // simulation reads: with those, everyone in a match needs the pack; without, it is view-only and peers may differ.
 namespace mealkit::game {
@@ -49,6 +50,11 @@ struct ModPlan {
 };
 // candidates: in their load order; mounted: the packs mounted already (the game's); disabled: ids switched off (only to word a reason)
 ModPlan planMods(const std::vector<ModCandidate>& candidates, const std::vector<PackManifest>& mounted, const std::vector<std::string>& disabled);
+
+// What the mod cook tool (tools/ModCook.cpp, `mealkit_modcook <mod folder>`) runs: cooks the glTF, glb and HDR files under <folder>/assets into their
+// ".mkmodel", ".mkcam" and ".mkenv" siblings (asset/Cooked.h), skipping ones that are up to date. Only in development builds (they hold the glTF reader).
+// Exit code (0 = all cooked)
+int runCookMod(const std::string& folder);
 
 // `<game> --new-mod <name>`: writes <name>/mod.info (every key, with comments) and <name>/assets/ in the current folder. Refuses a name that
 // isn't a valid mod id or a folder that exists. Exit code (0 = written)
