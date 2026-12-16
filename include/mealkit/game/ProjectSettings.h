@@ -106,6 +106,10 @@ MEALKIT_STRUCT(ProjectSettings) {
     // Reflection probes (docs/ROADMAP.md stage 2): number used per scene (extra probes are dropped) and cube face size (rounded down to a power of two)
     MEALKIT_VIEW_FIELD(u32, probeMaxCount, 8, "Reflection probes per scene (max)");
     MEALKIT_VIEW_FIELD(u32, probeSize, 128, "Reflection probe size (px)");
+    // Model streaming (asset::ModelCache::view, docs/DECISIONS.md 2026-12-16): models the view draws are read on a worker and uploaded within this budget
+    // per frame, a box shows until one is ready. Models the simulation uses are still read at match start. Off: drawing waits for each model
+    MEALKIT_VIEW_FIELD(bool, modelStreaming, true, "Load models in the background (a box shows until ready)");
+    MEALKIT_VIEW_FIELD(f32, modelStreamBudgetMs, 2.0f, "Model streaming: GPU upload time per frame (ms)");
     // Point lights (docs/ROADMAP.md stage 2): lights used per object (1..8). More makes the pixel shader heavier
     MEALKIT_VIEW_FIELD(u32, pointLightsPerObject, 4, "Point lights per object (1-8)");
     // Sun shadows (docs/ROADMAP.md stage 2, render::ShadowSettings): cascade count, map size of one cascade, shadow distance from the camera
