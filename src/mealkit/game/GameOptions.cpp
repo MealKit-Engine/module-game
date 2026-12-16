@@ -78,6 +78,7 @@ void printGameUsage(const char* name, bool headless) {
                 "  --ui-press <f:node,..> press the UI widget named node at frame f (screen flow tests)\n"
                 "  --system-info          print CPU/GPU capabilities and exit (exit code 2 if below minimum spec)\n"
                 "  --no-focus             show the window without taking focus, behind other windows (captures, benchmarks)\n"
+                "  --no-mods              don't load the packs in the user's mods folder\n"
                 "  --hidden               never show the window; it still renders (captures, benchmarks)\n"
                 "  --mute                 start with sound off (automated tests)\n"
                 "  --debug-ui             start with the debug UI shown (F1, development builds)\n"
@@ -193,6 +194,7 @@ bool parseGameArgs(int argc, char** argv, MatchOptions& o, WindowOptions* window
         else if (a == "--bug-report-at" && next(v)) w.bugReportAt = u32Of(v);
         else if (a == "--crash-at" && next(v)) w.crashAt = u32Of(v);
         else if (a == "--gpu-capture-at" && next(v)) w.gpuCapture = true, w.gpuCaptureAt = u32Of(v);
+        else if (a == "--no-mods") w.noMods = true;
         else if (a == "--benchmark") { // [seconds]
             w.benchmarkSeconds = 30.0;
             if (i + 1 < argc && argv[i + 1][0] != '-') w.benchmarkSeconds = std::max(1.0, std::atof(argv[++i]));

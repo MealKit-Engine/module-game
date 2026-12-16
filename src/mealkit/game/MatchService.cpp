@@ -41,6 +41,7 @@ void MatchService::init(const MatchServiceConfig& config) {
     m_net.setEncryption(config.encrypt);
     m_net.setAutoDelay(config.autoDelay);
     m_net.setContentParts(config.contentParts);
+    m_net.setPacks(config.packs);
     m_net.setBuild(config.build.simVersion, config.build.gameVersion);
     if (name.empty()) name = userName();
     m_net.setLocalName(name);

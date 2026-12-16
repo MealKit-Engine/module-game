@@ -216,16 +216,48 @@ void printBuildStamp() {
     if (readTextFile(executableDirectory() + "/build.txt", stamp)) std::printf("\nThis build (build.txt):\n%s", stamp.c_str());
 }
 
-void mountGamePacks(const std::string& explicitPack) {
+// Mounts files sorted by manifest order then id. The game's own packs must work (fatal); a mod that doesn't (bad manifest, needs a newer engine,
+// an id already mounted, can't be read) is skipped with a warning
+void mountSortedPacks(const std::vector<std::string>& files, bool isMod) {
+    std::vector<std::pair<PackManifest, std::string>> sorted;
+    for (const std::string& f : files) {
+        PackManifest m;
+        std::string error;
+        if (readPackManifest(f, m, error)) sorted.emplace_back(std::move(m), f);
+        else if (isMod) MEALKIT_WARN("Mod skipped: %s", error.c_str());
+        else MEALKIT_FATAL("Cannot read the game data: %s", error.c_str());
+    }
+    std::stable_sort(sorted.begin(), sorted.end(), [](const auto& a, const auto& b) { return a.first.order != b.first.order ? a.first.order < b.first.order : a.first.id < b.first.id; });
+    for (const auto& [m, file] : sorted) {
+        bool duplicate = false;
+        for (const PackManifest& mounted : mountedPackManifests()) duplicate = duplicate || mounted.id == m.id;
+        if (duplicate && isMod) {
+            MEALKIT_WARN("Mod skipped: %s has the id %s of a pack already mounted", file.c_str(), m.id.c_str());
+            continue;
+        }
+        std::string error;
+        if (mountPack(file, error))
+            MEALKIT_INFO("Pack: %s (id %s %s, order %d, content %016llx)", file.c_str(), m.id.c_str(), m.version.c_str(), m.order,
+                         static_cast<unsigned long long>(mountedPackHash()));
+        else if (isMod) MEALKIT_WARN("Mod skipped: %s", error.c_str());
+        else MEALKIT_FATAL("Cannot read the game data: %s", error.c_str());
+    }
+}
+
+void mountGamePacks(const std::string& explicitPack, bool mods) {
     std::vector<std::string> packs;
     if (!explicitPack.empty()) packs.push_back(explicitPack);
     else
         for (const std::string& f : listFiles(executableDirectory(), ".pak")) packs.push_back(executableDirectory() + "/" + f);
-    for (const std::string& p : packs) {
-        std::string error;
-        if (mountPack(p, error)) MEALKIT_INFO("Pack: %s (content %016llx)", p.c_str(), static_cast<unsigned long long>(mountedPackHash()));
-        else MEALKIT_FATAL("Cannot read the game data: %s", error.c_str());
-    }
+    mountSortedPacks(packs, false);
+    if (!mods || !packsMounted()) return; // a dev folder has no pack: its assets come from the disk, and a mod pack would take over the root
+    ProjectFile project;
+    const std::string projectFile = findAsset(kProjectFileName);
+    if (projectFile.empty() || !loadProjectFile(projectFile, project) || !project.settings.modsFolder) return;
+    const std::string dir = userFolder(project.settings) + "/mods";
+    std::vector<std::string> files;
+    for (const std::string& f : listFiles(dir, ".pak")) files.push_back(dir + "/" + f);
+    if (!files.empty()) mountSortedPacks(files, true);
 }
 
 int runGame(int argc, char** argv, const GameMainSpec& spec) {
@@ -240,7 +272,7 @@ int runGame(int argc, char** argv, const GameMainSpec& spec) {
     if (!win.cookPath.empty()) return cookGame(win.cookPath, win.cookWeb) ? 0 : 1;
     if (std::string error; win.packPath.empty() && !downloadGamePack(spec.module->name, error))
         MEALKIT_FATAL("Cannot download the game data: %s", error.c_str()); // browser only
-    mountGamePacks(win.packPath);
+    mountGamePacks(win.packPath, !win.noMods);
     if (win.systemInfo) return printSystemInfo();
     if (win.benchmarkSeconds > 0.0) { // benchmark: the same match every time (fixed seed + bots), no display sync, no sound
         if (opt.mode != MatchOptions::Mode::Offline) {
@@ -344,6 +376,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         c.relayUrl = relayAddress(opt, project.settings);
 #endif
         std::copy(std::begin(data.contentParts), std::end(data.contentParts), std::begin(c.contentParts));
+        for (const PackManifest& m : mountedPackManifests()) c.packs.push_back({m.id, m.version});
         c.autoDelay = autoDelayOf(project.settings, 1000.0f / static_cast<f32>(reflect::tickRate()));
         c.autoDelay.enabled = c.autoDelay.enabled && !opt.delayGiven; // --delay: fixed
 #if MEALKIT_HAS_NET

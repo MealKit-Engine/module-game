@@ -36,8 +36,10 @@ struct GameRunOptions {
 
 // Reads the command line and calls runGame below (--help, --system-info)
 int runGame(int argc, char** argv, const GameMainSpec& spec);
-// Mounts the game data pack (platform/Pack.h): explicitPack (--pack), else every *.pak next to the exe (shipping). None in a dev build folder
-void mountGamePacks(const std::string& explicitPack = {});
+// Mounts the game data packs (platform/Pack.h): explicitPack (--pack), else every *.pak next to the exe (shipping), sorted by manifest order then
+// id (<pack>.pak.info); None in a dev build folder. Then, if a pack is mounted, the game's modsFolder setting is on and mods is true (--no-mods
+// turns it off), every *.pak in <userFolder>/mods the same way (a bad or duplicate mod is skipped with a warning). docs/DECISIONS.md 2026-12-16
+void mountGamePacks(const std::string& explicitPack = {}, bool mods = true);
 // Prints build.txt next to the exe (written by Export: engine version, commit, content hash) if present
 void printBuildStamp();
 // Window, renderer, session, Frontend, frame loop. Exit codes (0 normal, 2 desync, 3 session ended during a test, 4 rewind failure, 5 shadow desync)

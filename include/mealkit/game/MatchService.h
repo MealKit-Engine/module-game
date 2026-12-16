@@ -57,6 +57,7 @@ struct MatchServiceConfig {
     session::AutoDelay autoDelay;      // automatic input delay adjustment (inputDelay fixed if off)
     BuildInfo build;        // this build (peers with a different simulation version are rejected; the game version is only shown)
     u64 contentParts[static_cast<u32>(session::ContentPart::Count)] = {}; // content hash components (rejection reasons)
+    std::vector<session::PackInfo> packs; // mounted packs (id, version), listed in a rejection
     std::string playerName; // name shown in the lobby (if empty, the online account name, or failing that this computer's user name)
 };
 
