@@ -259,6 +259,7 @@ void describeMods(size_t gamePacks) {
         m.files = entries[k].size();
         for (const std::string& path : entries[k]) {
             if (readBySimulation(path)) m.simFiles.push_back(path);
+            if (path.compare(0, 15, "assets/scripts/") == 0 && endsWith(path, ".wasm")) m.scripts.push_back(path);
             const auto it = modProvider.find(path);
             if (it != modProvider.end()) m.conflicts.push_back(path + " (" + it->second + ")");
             else if (gameFiles.count(path)) m.replaces.push_back(path);
@@ -329,6 +330,11 @@ int runListMods(const std::string& modsFolder) {
         if (!m.reason.empty()) std::printf("         %s\n", m.reason.c_str());
         if (!m.mounted) continue;
         std::printf("         %zu file(s), %zu replace the game's, %zu are read by the simulation\n", m.files, m.replaces.size(), m.simFiles.size());
+        if (!m.scripts.empty()) {
+            std::printf("         %zu script(s), run on this player's screen only:", m.scripts.size());
+            for (const std::string& path : m.scripts) std::printf(" %s", path.c_str() + 15);
+            std::printf("\n");
+        }
         for (const std::string& c : m.conflicts) std::printf("         conflict: %s\n", c.c_str());
     }
     return 0;

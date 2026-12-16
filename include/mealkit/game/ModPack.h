@@ -69,6 +69,7 @@ struct ModStatus {
     bool disabled = false;              // its id is in mods/disabled.txt
     std::string reason;                 // why it was skipped or disabled
     size_t files = 0;                   // mounted entries
+    std::vector<std::string> scripts;   // the assets/scripts/*.wasm among them (view scripts: they run only on this player's screen)
     std::vector<std::string> simFiles;  // the ones the simulation reads: everyone in a match needs this pack
     std::vector<std::string> replaces;  // the game's own files it replaces
     std::vector<std::string> conflicts; // files an earlier mod also has, "<path> (<id>)": this mod wins

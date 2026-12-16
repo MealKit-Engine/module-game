@@ -169,7 +169,7 @@ TEST_CASE(game, mod_status) {
         TEST_CHECK(w.write(dir + "/" + file, error));
     };
     write("game.pak", {"assets/a.txt", "assets/b.txt", "assets/c.table"});
-    write("one.pak", {"assets/a.txt", "assets/new.txt"});
+    write("one.pak", {"assets/a.txt", "assets/new.txt", "assets/scripts/hud.wasm", "assets/scripts/notes.txt"});
     write("two.pak", {"assets/a.txt", "assets/c.table"});
     TEST_CHECK(mountPack(dir + "/game.pak", error));
     TEST_CHECK(mountPack(dir + "/one.pak", error, "assets/") && mountPack(dir + "/two.pak", error, "assets/"));
@@ -182,7 +182,7 @@ TEST_CASE(game, mod_status) {
     }
     game::describeMods(1);
     const auto& list = game::modStatuses();
-    TEST_CHECK(list[0].files == 2 && list[0].replaces.size() == 1 && list[0].conflicts.empty() && list[0].simFiles.empty());
+    TEST_CHECK(list[0].files == 4 && list[0].scripts.size() == 1 && list[0].scripts[0] == "assets/scripts/hud.wasm" && list[0].replaces.size() == 1 && list[0].conflicts.empty() && list[0].simFiles.empty());
     TEST_CHECK(list[1].files == 0);
     TEST_CHECK(list[2].files == 2 && list[2].conflicts.size() == 1 && list[2].conflicts[0] == "assets/a.txt (one)" && list[2].replaces.size() == 1 &&
                list[2].simFiles.size() == 1 && list[2].simFiles[0] == "assets/c.table");
