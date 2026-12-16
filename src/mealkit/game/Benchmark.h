@@ -26,6 +26,8 @@ struct BenchmarkInfo {
     bool vsync = false;
     u64 seed = 0;
     std::string scene;
+    u32 lightsSubmitted = 0, lightsUsed = 0; // point lights of the last main view (render::Renderer::lightStats)
+    bool lightClusters = false;              // lit through Forward+ clusters in the last frame
     f32 gpuBudgetMs[render::kGpuPassCount + 1] = {}; // pass order + last slot is headroom (mealkit.project gpuBudget*)
 };
 
@@ -57,7 +59,7 @@ public:
     bool done() const { return m_done; }
     BenchmarkResult result() const;
 
-    // Report text (benchmark.txt). Passes over budget are marked OVER
+    // Report text (benchmark.txt). Passes over their target are marked "over target"
     static std::string report(const BenchmarkInfo& info, const BenchmarkResult& result);
     // One line read by automated tests: "BENCHMARK frames=... avg=... p99=... gpu=..."
     static std::string summaryLine(const BenchmarkResult& result);

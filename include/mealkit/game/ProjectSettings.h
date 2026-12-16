@@ -28,6 +28,7 @@ inline constexpr const char* kGameSettingsPrefix = "game.";
 
 // Lighting model (style preset, same order as render::LightingModel): the biggest switch of the game's art direction. game::applyRenderStyle passes it to the renderer
 MEALKIT_ENUM(LightingModelSetting, u8, Pbr, Toon, Unlit);
+MEALKIT_ENUM(ForwardPlusSetting, u8, Off, On, Auto);
 
 // Field descriptions are editor text, so written in English with Korean in engine/res/strings/ko.txt (docs/CODING_MODEL.md "Editor UI strings and languages")
 MEALKIT_STRUCT(ProjectSettings) {
@@ -91,16 +92,19 @@ MEALKIT_STRUCT(ProjectSettings) {
     MEALKIT_VIEW_FIELD(bool, inputDelayAuto, true, "Choose the input delay from the players' ping");
     MEALKIT_VIEW_FIELD(u32, inputDelayMinMs, 60, "Shortest input delay (ms)");
     MEALKIT_VIEW_FIELD(u32, inputDelayMaxMs, 270, "Longest input delay (ms, slower players are warned in the lobby)");
-    // GPU budget (based on min-spec Intel 11th gen integrated graphics 1280x720 60 fps; the sum is the frame GPU budget). The benchmark report compares with per-pass GPU times
-    // and marks OVER when exceeded (docs/ROADMAP.md "Benchmark mode"). Tuned by min-spec measurements
+    // GPU targets (the sum is the frame GPU target). The defaults are what the default preset costs on the reference PC (Intel Xe integrated, 1280x720, 60 fps),
+    // not a limit: there is no minimum spec (docs/DECISIONS.md 2026-11-25). The benchmark report and [Performance] compare per-pass GPU times with them and mark "over target";
+    // nothing is blocked or lowered because of it unless the game turns dynamicResolution on. A game that aims at stronger hardware raises these values
     MEALKIT_VIEW_FIELD(f32, gpuBudgetOpaqueMs, 3.0f, "GPU budget: opaque objects (ms)");
     MEALKIT_VIEW_FIELD(f32, gpuBudgetShadowMs, 1.5f, "GPU budget: shadows (ms)");
     MEALKIT_VIEW_FIELD(f32, gpuBudgetPostMs, 1.0f, "GPU budget: post processing (ms)");
     MEALKIT_VIEW_FIELD(f32, gpuBudgetVfxMs, 1.0f, "GPU budget: effects and transparency (ms)");
     MEALKIT_VIEW_FIELD(f32, gpuBudgetUiMs, 0.5f, "GPU budget: UI (ms)");
+    MEALKIT_VIEW_FIELD(f32, gpuBudgetLightCullMs, 0.5f, "GPU budget: light culling (ms, counted only with Forward+)");
     MEALKIT_VIEW_FIELD(f32, gpuBudgetSpareMs, 1.0f, "GPU budget: spare (ms)");
-    // Dynamic resolution (render::ResolutionSettings): when GPU frame time exceeds the sum of the budgets above, lowers 3D resolution down to this scale (UI unchanged)
-    MEALKIT_VIEW_FIELD(bool, dynamicResolution, true, "Dynamic resolution (lower 3D resolution over the GPU budget)");
+    // Dynamic resolution (render::ResolutionSettings), off by default (docs/DECISIONS.md 2026-12-17): the engine never lowers a game's picture on its own.
+    // When on and GPU frame time exceeds the sum of the targets above, it lowers 3D resolution down to this scale (UI unchanged)
+    MEALKIT_VIEW_FIELD(bool, dynamicResolution, false, "Dynamic resolution (lower 3D resolution over the GPU budget)");
     MEALKIT_VIEW_FIELD(f32, dynamicResolutionMinScale, 0.5f, "Dynamic resolution: lowest scale (0.25-1)");
     MEALKIT_VIEW_FIELD(f32, upscaleSharpness, 0.5f, "Upscale sharpening (0-1)");
     // Reflection probes (docs/ROADMAP.md stage 2): number used per scene (extra probes are dropped) and cube face size (rounded down to a power of two)
@@ -120,6 +124,18 @@ MEALKIT_STRUCT(ProjectSettings) {
     MEALKIT_VIEW_FIELD(u32, shadowCascades, 2, "Shadow cascades (1-2)");
     MEALKIT_VIEW_FIELD(u32, shadowMapSize, 1024, "Shadow map size (px)");
     MEALKIT_VIEW_FIELD(f32, shadowDistance, 40.0f, "Shadow distance (m)");
+    // Forward+ (docs/DECISIONS.md 2026-12-17, render::ForwardPlusSettings): a compute pass lists the point lights of each cluster of the view, so a
+    // scene can have thousands of lights instead of the nearest few per object (without it: 255 per frame, forwardPlusMaxLights with it). Off = never,
+    // On = always, Auto (default) = only in frames with more than forwardPlusAutoLights lights (it leaves below 90% of that), so a scene with few
+    // lights pays nothing. Ignored where Renderer::forwardPlusSupported() is false (the limits stay 255 per frame and pointLightsPerObject per object;
+    // the renderer logs a warning when lights are dropped). Files written before 2026-12-17 with `forwardPlus true/false` must say On/Off
+    MEALKIT_VIEW_FIELD(ForwardPlusSetting, forwardPlus, ForwardPlusSetting::Auto, "Forward+ (Off, On, Auto: clustered lights above a count)");
+    MEALKIT_VIEW_FIELD(u32, forwardPlusAutoLights, 64, "Forward+ Auto: lights per frame above which it switches on");
+    MEALKIT_VIEW_FIELD(u32, forwardPlusMaxLights, 4096, "Forward+: most lights used per frame (1-16384)");
+    MEALKIT_VIEW_FIELD(u32, forwardPlusMaxPerCluster, 32, "Forward+: lights kept per cluster (4-256)");
+    // Soft particles (docs/ROADMAP.md visual feedback C): particles whose .fx has softDepth fade out where they meet a surface. Needs the scene depth
+    // to be read, so it is off by default; ignored where Renderer::softParticlesSupported() is false
+    MEALKIT_VIEW_FIELD(bool, softParticles, false, "Soft particles (fade where particles meet surfaces)");
     // Small-object distance cull (asset::ModelKindSettings::cullSize; kind = folder under assets/models/): screen size below which instances aren't drawn, 0 = off
     MEALKIT_VIEW_FIELD(f32, cullCharactersSize, asset::kDefaultKindSettings[0].cullSize, "Cull below screen size: characters");
     MEALKIT_VIEW_FIELD(f32, cullPropsSize, asset::kDefaultKindSettings[1].cullSize, "Cull below screen size: props");
@@ -144,6 +160,10 @@ void applyGameSettings(const ProjectFile& project, const reflect::TypeInfo& game
 // For game executables: finds and reads mealkit.project in the executable folder (shipping) or above it (development) and puts game items into gameData.
 // If the file is missing, leaves defaults as is and returns false (warning log).
 bool loadGameProject(ProjectFile& out, const reflect::TypeInfo* gameType = nullptr, void* gameData = nullptr);
+
+// `--project-set <key> <value>` (benchmarks, A/B cost comparison): loadGameProject applies these over the file's values (a "game." key
+// reaches the game's own settings). The file isn't changed. Unknown keys warn and are ignored. Call before loadGameProject.
+void addProjectOverride(const std::string& key, const std::string& value);
 
 // Sets the project's tick rate as the process tick rate (reflect::setTickRate, 10..120). Call before reading time fields (Ticks).
 // Called by loadGameProject, loadMatchData, and the editor's project open

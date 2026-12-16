@@ -25,7 +25,14 @@ void appendLine(std::string& text, const std::string& key, const std::string& va
     text += "\n";
 }
 
+reflect::TextFields& overrides() {
+    static reflect::TextFields list;
+    return list;
+}
+
 } // namespace
+
+void addProjectOverride(const std::string& key, const std::string& value) { overrides().emplace_back(key, value); }
 
 bool loadProjectFile(const std::string& path, ProjectFile& out, std::string* error) {
     out = ProjectFile{};
@@ -105,6 +112,18 @@ bool loadGameProject(ProjectFile& out, const reflect::TypeInfo* gameType, void* 
         MEALKIT_WARN("%s not found - using the default project settings", kProjectFileName);
         out = ProjectFile{};
         return false;
+    }
+    const size_t prefixLength = std::strlen(kGameSettingsPrefix);
+    for (const auto& [key, value] : overrides()) {
+        if (key.compare(0, prefixLength, kGameSettingsPrefix) == 0) {
+            const std::string name = key.substr(prefixLength);
+            bool found = false;
+            for (auto& field : out.gameFields)
+                if (field.first == name) field.second = value, found = true;
+            if (!found) out.gameFields.emplace_back(name, value);
+        } else if (!reflect::setFromText(reflect::typeOf<ProjectSettings>(), &out.settings, key, value)) {
+            MEALKIT_WARN("--project-set: unknown project key '%s' ignored", key.c_str());
+        }
     }
     if (gameType && gameData) applyGameSettings(out, *gameType, gameData);
     return true;

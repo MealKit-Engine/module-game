@@ -542,6 +542,23 @@ TEST_CASE(game, project_file) {
                q.unknownFields == p.unknownFields && q.header == p.header);
     removeFile(path);
 
+    // Render defaults (docs/DECISIONS.md 2026-12-17): no automatic resolution drop, Forward+ switches on by itself above 64 lights
+    {
+        const game::ProjectSettings defaults;
+        TEST_CHECK(!defaults.dynamicResolution && defaults.forwardPlus == game::ForwardPlusSetting::Auto);
+        TEST_CHECK(defaults.forwardPlusAutoLights == 64 && defaults.forwardPlusMaxLights == 4096);
+        // On is read by name, and survives a save; the old `forwardPlus true` is not a name, so the item keeps its default
+        TEST_CHECK(writeTextFile(path, "name T\nforwardPlus On\nforwardPlusMaxLights 9000\n"));
+        game::ProjectFile on;
+        TEST_CHECK(game::loadProjectFile(path, on));
+        TEST_CHECK(on.settings.forwardPlus == game::ForwardPlusSetting::On && on.settings.forwardPlusMaxLights == 9000);
+        TEST_CHECK(writeTextFile(path, "name T\nforwardPlus true\n"));
+        game::ProjectFile old;
+        TEST_CHECK(game::loadProjectFile(path, old));
+        TEST_CHECK(old.settings.forwardPlus == game::ForwardPlusSetting::Auto);
+        removeFile(path);
+    }
+
     // All engine items are hash-excluded: only hash targets go into the content hash
     game::ProjectSettings other = q.settings;
     other.engine = "E:\\elsewhere";

@@ -13,8 +13,17 @@ constexpr u32 kMaxRampWidth = 1024; // only the first row of the ramp is used. L
 bool applyRenderStyle(const ProjectSettings& settings, render::Renderer& renderer, RenderStyleState& state) {
     renderer.setLightsPerObject(settings.pointLightsPerObject); // just a few values, so passed every time
     renderer.setShadows({settings.shadows, settings.shadowCascades, settings.shadowMapSize, settings.shadowDistance});
+    renderer.setSoftParticles(settings.softParticles && renderer.softParticlesSupported());
+    render::ForwardPlusSettings forwardPlus;
+    const bool supported = renderer.forwardPlusSupported();
+    forwardPlus.enabled = supported && settings.forwardPlus == ForwardPlusSetting::On;
+    forwardPlus.automatic = supported && settings.forwardPlus == ForwardPlusSetting::Auto;
+    forwardPlus.autoLights = settings.forwardPlusAutoLights;
+    forwardPlus.maxLights = settings.forwardPlusMaxLights;
+    forwardPlus.maxPerCluster = settings.forwardPlusMaxPerCluster;
+    renderer.setForwardPlus(forwardPlus);
     const f32 gpuBudgetMs = settings.gpuBudgetOpaqueMs + settings.gpuBudgetShadowMs + settings.gpuBudgetPostMs + settings.gpuBudgetVfxMs +
-                            settings.gpuBudgetUiMs + settings.gpuBudgetSpareMs;
+                            settings.gpuBudgetUiMs + settings.gpuBudgetSpareMs + (forwardPlus.enabled || (forwardPlus.automatic && renderer.forwardPlusActive()) ? settings.gpuBudgetLightCullMs : 0.0f);
     renderer.setDynamicResolution(settings.dynamicResolution, settings.dynamicResolutionMinScale, gpuBudgetMs, settings.upscaleSharpness);
     const std::string rampFile = settings.toonRamp.empty() ? std::string() : findAssetFile(settings.toonRamp);
     const unsigned long long rampTime = rampFile.empty() ? 0 : fileWriteTime(rampFile);

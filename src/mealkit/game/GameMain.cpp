@@ -121,9 +121,13 @@ bool writeBenchmark(const Benchmark& bench, const ProjectSettings& project, cons
     info.height = renderer.height();
     info.vsync = renderer.vsync();
     info.seed = match.seed;
+    info.lightsSubmitted = renderer.lightStats().submitted;
+    info.lightsUsed = renderer.lightStats().used;
+    info.lightClusters = renderer.forwardPlusActive();
     info.scene = match.scenePath.empty() ? project.scene : match.scenePath;
-    const f32 budgets[] = {project.gpuBudgetOpaqueMs, project.gpuBudgetShadowMs, project.gpuBudgetPostMs,
-                           project.gpuBudgetVfxMs,    project.gpuBudgetUiMs,     project.gpuBudgetSpareMs};
+    // In render::GpuPass order, then the spare slot
+    const f32 budgets[] = {project.gpuBudgetOpaqueMs, project.gpuBudgetShadowMs,    project.gpuBudgetPostMs, project.gpuBudgetVfxMs,
+                           project.gpuBudgetUiMs,     project.gpuBudgetLightCullMs, project.gpuBudgetSpareMs};
     static_assert(std::size(budgets) == std::size(info.gpuBudgetMs), "one budget per GPU pass + spare");
     std::copy(std::begin(budgets), std::end(budgets), std::begin(info.gpuBudgetMs));
 

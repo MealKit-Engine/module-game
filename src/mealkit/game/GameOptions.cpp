@@ -1,5 +1,7 @@
 #include "mealkit/game/GameOptions.h"
 
+#include "mealkit/game/ProjectSettings.h"
+
 #include "mealkit/core/Modules.h"
 #include "mealkit/core/Version.h"
 
@@ -88,6 +90,7 @@ void printGameUsage(const char* name, bool headless) {
                 "  --benchmark [seconds]  fixed seed, bot input, vsync off: measure 30 s after a 3 s warm-up, write benchmark.txt, exit\n"
                 "  --benchmark-warmup <s> with --benchmark: seconds after match start left out of the measurement (default 3; 0 shows load hitches)\n"
                 "  --benchmark-out <txt>  benchmark report path (default benchmark.txt)\n"
+                "  --project-set <k> <v>  use this value for a mealkit.project key in this run only (repeatable; game items as game.<key>)\n"
                 "  --make-mod <folder>    pack a mod folder (assets/... and mod.info) into <id>.pak and exit; see docs/MODDING.md\n"
                 "  --mod-out <file.pak>   with --make-mod: where to write the mod pack\n"
                 "  --new-mod <name>       write <name>/mod.info and <name>/assets/ to start a mod from, and exit\n"
@@ -207,6 +210,7 @@ bool parseGameArgs(int argc, char** argv, MatchOptions& o, WindowOptions* window
             if (i + 1 < argc && argv[i + 1][0] != '-') w.benchmarkSeconds = std::max(1.0, std::atof(argv[++i]));
         } else if (a == "--benchmark-warmup" && next(v)) w.benchmarkWarmup = std::max(0.0, std::atof(v));
         else if (a == "--benchmark-out" && next(v)) w.benchmarkPath = v;
+        else if (a == "--project-set" && i + 2 < argc) addProjectOverride(argv[i + 1], argv[i + 2]), i += 2;
         else if (a == "--make-mod" && next(v)) w.makeModFolder = v;
         else if (a == "--mod-out" && next(v)) w.makeModOut = v;
         else if (a == "--new-mod" && next(v)) w.newModName = v;

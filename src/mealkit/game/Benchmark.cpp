@@ -132,6 +132,10 @@ std::string Benchmark::report(const BenchmarkInfo& info, const BenchmarkResult& 
             r.worstFrameMs);
     if (r.hasSim) appendf(out, "simulation  %.3f ms/tick\n", r.simMsPerTick);
     appendf(out, "draws       %.0f draw calls, %.0f instances (avg)\n", r.drawCalls, r.instances);
+    if (info.lightsSubmitted > 0)
+        appendf(out, "lights      %u submitted, %u used (%s)%s\n", info.lightsSubmitted, info.lightsUsed,
+                info.lightClusters ? "Forward+ clusters" : "per-object picks",
+                info.lightsUsed < info.lightsSubmitted ? "  DROPPED: over the light limit" : "");
     appendf(out, "memory      process %.0f MB peak | gpu %.0f MB peak of %.0f MB budget\n", mb(r.processMemoryPeak),
             mb(r.gpuMemoryPeak), mb(r.gpuMemoryBudget));
     if (r.hasAllocations)
@@ -155,12 +159,12 @@ std::string Benchmark::report(const BenchmarkInfo& info, const BenchmarkResult& 
         const f32 budget = info.gpuBudgetMs[i];
         passes += ms;
         appendf(out, "  %-10s %8.2f %8.2f%s\n", render::gpuPassName(static_cast<render::GpuPass>(i)), ms, budget,
-                ms > budget ? "  OVER" : "");
+                ms > budget ? "  over target" : "");
     }
     const f64 other = std::max(0.0, r.gpuMs - passes); // outside passes (barriers, upload copies, present prep)
     const f32 spare = info.gpuBudgetMs[render::kGpuPassCount];
-    appendf(out, "  %-10s %8.2f %8.2f%s\n", "other", other, spare, other > spare ? "  OVER" : "");
-    appendf(out, "  %-10s %8.2f %8.2f%s\n", "total", r.gpuMs, total, r.gpuMs > total ? "  OVER" : "");
+    appendf(out, "  %-10s %8.2f %8.2f%s\n", "other", other, spare, other > spare ? "  over target" : "");
+    appendf(out, "  %-10s %8.2f %8.2f%s\n", "total", r.gpuMs, total, r.gpuMs > total ? "  over target" : "");
     return out;
 }
 
