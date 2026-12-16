@@ -85,6 +85,7 @@ void printGameUsage(const char* name, bool headless) {
                 "  --settings             start with the settings screen open\n"
                 "  --lang <code>          language of the game text (assets/strings/<code>.txt, default: language in mealkit.project)\n"
                 "  --benchmark [seconds]  fixed seed, bot input, vsync off: measure 30 s after a 3 s warm-up, write benchmark.txt, exit\n"
+                "  --benchmark-warmup <s> with --benchmark: seconds after match start left out of the measurement (default 3; 0 shows load hitches)\n"
                 "  --benchmark-out <txt>  benchmark report path (default benchmark.txt)\n"
                 "  --cook <out.pak>       cook the assets the game reaches into a pack and exit (development builds; build.bat Export runs it)\n"
                 "  --cook-web             with --cook: cook for the browser (ADPCM audio, webHalfTextures at half size)\n"
@@ -195,7 +196,8 @@ bool parseGameArgs(int argc, char** argv, MatchOptions& o, WindowOptions* window
         else if (a == "--benchmark") { // [seconds]
             w.benchmarkSeconds = 30.0;
             if (i + 1 < argc && argv[i + 1][0] != '-') w.benchmarkSeconds = std::max(1.0, std::atof(argv[++i]));
-        } else if (a == "--benchmark-out" && next(v)) w.benchmarkPath = v;
+        } else if (a == "--benchmark-warmup" && next(v)) w.benchmarkWarmup = std::max(0.0, std::atof(v));
+        else if (a == "--benchmark-out" && next(v)) w.benchmarkPath = v;
         else if (a == "--cook" && next(v)) w.cookPath = v;
         else if (a == "--cook-web") w.cookWeb = true;
         else if (a == "--pack" && next(v)) w.packPath = v;
