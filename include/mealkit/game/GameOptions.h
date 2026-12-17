@@ -83,6 +83,10 @@ struct WindowOptions {
     std::string benchmarkPath = "benchmark.txt";
     std::string makeModFolder; // --make-mod <folder>: pack a mod folder (game/ModPack.h) and exit
     std::string makeModOut;    // --mod-out <file.pak>: where (default <id>.pak)
+    std::string publishMod;    // --publish-mod <file.pak>: upload a mod pack to the Steam Workshop and exit (game/ModPack.h)
+    u64 workshopId = 0;        // --workshop-id <n>: update this Workshop item instead of making a new one
+    std::string workshopPreview, workshopNote; // --workshop-preview <image>, --workshop-note <text>
+    bool workshopPublic = false; // --workshop-public: visible to everyone (default: only the author)
     std::string newModName;    // --new-mod <name>: write a mod folder to start from (game/ModPack.h) and exit
     bool listMods = false;     // --list-mods: what the user's mods folder holds and what became of each (game/ModPack.h), then exit
     std::string extractAsset;  // --extract-asset <path|folder|all>: write the game's own files out of its pack (game/ModPack.h) and exit

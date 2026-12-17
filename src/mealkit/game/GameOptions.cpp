@@ -94,6 +94,11 @@ void printGameUsage(const char* name, bool headless) {
                 "  --make-mod <folder>    pack a mod folder (assets/... and mod.info) into <id>.pak and exit; see docs/MODDING.md\n"
                 "  --mod-out <file.pak>   with --make-mod: where to write the mod pack\n"
                 "  --new-mod <name>       write <name>/mod.info and <name>/assets/ to start a mod from, and exit\n"
+                "  --publish-mod <pack>   upload a mod pack (from --make-mod) to the Steam Workshop and exit; needs Steam running (docs/MODDING.md)\n"
+                "  --workshop-id <n>      with --publish-mod: update this Workshop item (default: make a new, private one and print its id)\n"
+                "  --workshop-preview <f> with --publish-mod: the item's image (PNG/JPG)\n"
+                "  --workshop-note <text> with --publish-mod: the change note\n"
+                "  --workshop-public      with --publish-mod: visible to everyone, not only the author\n"
                 "  --list-mods            list the packs in the mods folder and what became of each (loaded, disabled, skipped), and exit\n"
                 "  --list-moddable        list the game's files a mod can replace (simulation files marked), and exit\n"
                 "  --extract-asset <path> write the game's own file, a folder of them or `all` out of its pack (to start a mod from), and exit\n"
@@ -213,6 +218,11 @@ bool parseGameArgs(int argc, char** argv, MatchOptions& o, WindowOptions* window
         else if (a == "--project-set" && i + 2 < argc) addProjectOverride(argv[i + 1], argv[i + 2]), i += 2;
         else if (a == "--make-mod" && next(v)) w.makeModFolder = v;
         else if (a == "--mod-out" && next(v)) w.makeModOut = v;
+        else if (a == "--publish-mod" && next(v)) w.publishMod = v;
+        else if (a == "--workshop-id" && next(v)) w.workshopId = std::strtoull(v, nullptr, 10);
+        else if (a == "--workshop-preview" && next(v)) w.workshopPreview = v;
+        else if (a == "--workshop-note" && next(v)) w.workshopNote = v;
+        else if (a == "--workshop-public") w.workshopPublic = true;
         else if (a == "--new-mod" && next(v)) w.newModName = v;
         else if (a == "--list-mods") w.listMods = true;
         else if (a == "--list-moddable") w.listModdable = true;

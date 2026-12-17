@@ -115,6 +115,7 @@ MEALKIT_STRUCT(ProjectSettings) {
     // Mods (docs/DECISIONS.md 2026-12-16): mount the *.pak files in <user folder>/mods after the game's own packs. They change what the simulation
     // reads only if both sides have them (the content hash decides); skins and sounds need no match
     MEALKIT_VIEW_FIELD(bool, modsFolder, true, "Load packs from the mods folder");
+    MEALKIT_VIEW_FIELD(bool, workshopMods, true, "Load the Steam Workshop mods the player subscribed to (needs modsFolder and the Steam backend)");
     MEALKIT_VIEW_FIELD(bool, modelStreaming, true, "Load models in the background (a box shows until ready)");
     MEALKIT_VIEW_FIELD(f32, modelStreamBudgetMs, 2.0f, "Model streaming: GPU upload time per frame (ms)");
     // Point lights (docs/ROADMAP.md stage 2): lights used per object (1..8). More makes the pixel shader heavier

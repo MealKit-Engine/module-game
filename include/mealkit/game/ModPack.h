@@ -74,6 +74,8 @@ struct ModStatus {
     std::vector<std::string> simFiles;  // the ones the simulation reads: everyone in a match needs this pack
     std::vector<std::string> replaces;  // the game's own files it replaces
     std::vector<std::string> conflicts; // files an earlier mod also has, "<path> (<id>)": this mod wins
+    std::string source;                 // where it came from: blank = the user's mods folder, "workshop" = a subscribed Steam Workshop item
+    u64 workshopId = 0;                 // source "workshop": the item (a Workshop item that hasn't arrived yet has no file: see `reason`)
 };
 std::vector<ModStatus>& modStatuses();
 // Ids in <modsFolder>/disabled.txt (one per line, '#' starts a comment); empty without the file
@@ -81,6 +83,18 @@ std::vector<std::string> readDisabledMods(const std::string& modsFolder);
 // After the packs are mounted: fills files, simFiles, replaces and conflicts of each mounted mod, and warns about conflicts. The first
 // gamePacks mounted packs are the game's own, the rest are the mounted mods in modStatuses() order
 void describeMods(size_t gamePacks);
+
+// `<game> --publish-mod <file.pak> [--workshop-id N] [--workshop-preview <image>] [--workshop-note <text>] [--workshop-public]` (docs/MODDING.md
+// "Steam Workshop"): uploads a pack made by --make-mod (and its .pak.info) to the Steam Workshop and exits. Without --workshop-id a new item is made and its
+// id printed: keep it, and pass it next time to update the same item. A new item is private (only its author sees it) until --workshop-public.
+// Needs the Steam client running and a build with the Steam backend. Exit code (0 = uploaded)
+struct PublishModOptions {
+    std::string pack;
+    u64 workshopId = 0;
+    std::string preview, note;
+    bool visible = false;
+};
+int runPublishMod(const PublishModOptions& options);
 
 // `<game> --list-mods`: the mods folder as modStatuses() describes it. Exit code 0
 int runListMods(const std::string& modsFolder);

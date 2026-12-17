@@ -39,7 +39,10 @@ int runGame(int argc, char** argv, const GameMainSpec& spec);
 // Mounts the game data packs (platform/Pack.h): explicitPack (--pack), else every *.pak next to the exe (shipping), sorted by manifest order then
 // id (<pack>.pak.info); None in a dev build folder. Then, if a pack is mounted, the game's modsFolder setting is on and mods is true (--no-mods
 // turns it off), every *.pak in <userFolder>/mods the same way (a bad or duplicate mod is skipped with a warning). docs/DECISIONS.md 2026-12-16
-void mountGamePacks(const std::string& explicitPack = {}, bool mods = true);
+// Then, when workshop is true and the workshopMods setting is on, the packs of the Steam Workshop items the player subscribed to and that are
+// installed (online/Workshop.h; the same rules, after the mods folder's own, so a local copy of an id wins). The login this needs is skipped by
+// automated runs (docs/DECISIONS.md 2026-12-17 "Workshop")
+void mountGamePacks(const std::string& explicitPack = {}, bool mods = true, bool workshop = true);
 // Prints build.txt next to the exe (written by Export: engine version, commit, content hash) if present
 void printBuildStamp();
 // Window, renderer, session, Frontend, frame loop. Exit codes (0 normal, 2 desync, 3 session ended during a test, 4 rewind failure, 5 shadow desync)

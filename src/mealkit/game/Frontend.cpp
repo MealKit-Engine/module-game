@@ -61,7 +61,7 @@ void Frontend::update(f64 now, f64 dt, const Input& input, bool padAllowed, Game
     } else if (!m_ui.wantsKeyboard() && ctx.window.textInputActive()) {
         ctx.window.setTextInput(false, {}, 0);
     }
-    m_settings.update(&input, dt); // settings screen actions (before game update)
+    m_settings.update(&input, dt, &m_pads.first()); // settings screen actions (before game update)
     // Subtitles (accessibility): the standard subtitle screen while a sound with subtitles is playing
 #if MEALKIT_HAS_AUDIO
     const std::vector<audio::Subtitle>& subtitles = m_config.audio->subtitles();

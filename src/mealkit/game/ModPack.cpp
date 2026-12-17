@@ -5,10 +5,17 @@
 #include "mealkit/platform/Pack.h"
 #include "mealkit/platform/Paths.h"
 
+#if MEALKIT_HAS_NET
+#include "mealkit/online/Online.h"
+#include "mealkit/online/Workshop.h"
+#endif
+
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <map>
 #include <set>
+#include <thread>
 
 namespace mealkit::game {
 namespace {
@@ -322,6 +329,55 @@ int runExtractAsset(const std::string& spec, const std::string& outFolder) {
     return 0;
 }
 
+int runPublishMod(const PublishModOptions& o) {
+#if MEALKIT_HAS_NET
+    PackManifest manifest;
+    std::string error;
+    if (!readPackManifest(o.pack, manifest, error)) {
+        MEALKIT_ERROR("Publish: %s", error.c_str());
+        return 1;
+    }
+    if (online::Service::backend() != online::Backend::Steam) {
+        MEALKIT_ERROR("Publish: this build has no Steam backend (%s), so it has no Workshop", online::Service::backendName());
+        return 1;
+    }
+    online::Service service;
+    if (!service.init()) return 1; // says why
+    online::WorkshopPublish what;
+    what.updateId = o.workshopId;
+    what.packFile = o.pack;
+    what.title = manifest.title.empty() ? manifest.id : manifest.title;
+    what.previewFile = o.preview;
+    what.changeNote = o.note;
+    what.visible = o.visible;
+    if (!online::workshopPublish(what, error)) {
+        MEALKIT_ERROR("Publish: %s", error.c_str());
+        return 1;
+    }
+    MEALKIT_INFO("Publish: uploading %s (%s %s)%s", o.pack.c_str(), manifest.id.c_str(), manifest.version.c_str(),
+                 o.workshopId ? " as an update" : " as a new item");
+    const online::WorkshopPublishResult& r = online::workshopPublishResult();
+    for (int waited = 0; r.state == online::WorkshopPublishState::Working; ++waited) {
+        service.update();
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        if (waited % 100 == 99) MEALKIT_INFO("Publish: still uploading...");
+    }
+    if (r.state != online::WorkshopPublishState::Done) {
+        MEALKIT_ERROR("Publish: failed: %s", r.error.c_str());
+        return 1;
+    }
+    std::printf("Workshop item %llu: %s\n", static_cast<unsigned long long>(r.id), r.itemUrl.c_str());
+    if (!o.workshopId) std::printf("Keep the id: `--workshop-id %llu` updates this item next time.\n", static_cast<unsigned long long>(r.id));
+    if (!o.visible) std::printf("It is private (only you see it). Add --workshop-public to show it to everyone.\n");
+    if (r.legalAgreement) std::printf("Accept the Steam Workshop terms on the item page before anyone else can see it.\n");
+    return 0;
+#else
+    (void)o;
+    MEALKIT_ERROR("Publish: this build has no online services");
+    return 1;
+#endif
+}
+
 int runListMods(const std::string& modsFolder) {
     std::printf("Mods folder: %s\n", modsFolder.empty() ? "(none: this build has no pack, or modsFolder is off)" : modsFolder.c_str());
     const std::vector<ModStatus>& list = modStatuses();
@@ -331,8 +387,9 @@ int runListMods(const std::string& modsFolder) {
     }
     for (const ModStatus& m : list) {
         const char* state = m.mounted ? "loaded" : m.disabled ? "disabled" : "skipped";
-        std::printf("%-8s %s%s%s%s  order %d%s\n", state, m.id.c_str(), m.version.empty() ? "" : " ", m.version.c_str(), m.title.empty() ? "" : (" - " + m.title).c_str(), m.order,
-                    m.mounted ? (m.simFiles.empty() ? "  view-only" : "  everyone in a match needs it") : "");
+        std::printf("%-8s %s%s%s%s  order %d%s%s\n", state, m.id.c_str(), m.version.empty() ? "" : " ", m.version.c_str(), m.title.empty() ? "" : (" - " + m.title).c_str(), m.order,
+                    m.mounted ? (m.simFiles.empty() ? "  view-only" : "  everyone in a match needs it") : "",
+                    m.source == "workshop" ? "  [Workshop]" : "");
         if (!m.reason.empty()) std::printf("         %s\n", m.reason.c_str());
         if (!m.mounted) continue;
         std::printf("         %zu file(s), %zu replace the game's, %zu are read by the simulation\n", m.files, m.replaces.size(), m.simFiles.size());
