@@ -152,6 +152,10 @@ MEALKIT_STRUCT(ProjectSettings) {
     MEALKIT_VIEW_FIELD(f32, ambientOcclusionRadius, 0.6f, "Ambient occlusion: radius (world units)");
     MEALKIT_VIEW_FIELD(f32, ambientOcclusionStrength, 1.0f, "Ambient occlusion: strength (0-4)");
     MEALKIT_VIEW_FIELD(u32, ambientOcclusionSamples, 8, "Ambient occlusion: samples per pixel (4-16; about 0.06 ms each at 720p)");
+    // Depth of field (render::Renderer::setDepthOfField): off by default. The focus distance is a fixed value here; a game that follows its player calls setDepthOfField itself
+    MEALKIT_VIEW_FIELD(bool, depthOfField, false, "Depth of field (blur in front of and behind the focus distance; about +0.5 ms)");
+    MEALKIT_VIEW_FIELD(f32, depthOfFieldFocus, 8.0f, "Depth of field: focus distance (m)");
+    MEALKIT_VIEW_FIELD(f32, depthOfFieldBlur, 6.0f, "Depth of field: largest blur radius (px, 1-24)");
     // Temporal anti-aliasing (render::Renderer::setTaa): off by default. Camera motion only (objects moving on their own trail slightly); skipped under dynamic resolution
     MEALKIT_VIEW_FIELD(bool, taa, false, "Temporal anti-aliasing (steadier edges and thin lines; about +0.3 ms)");
     MEALKIT_VIEW_FIELD(f32, taaFeedback, 0.9f, "TAA history weight (0-0.98: higher is smoother and ghosts more)");
