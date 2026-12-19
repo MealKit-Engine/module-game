@@ -12,7 +12,7 @@ constexpr u32 kMaxRampWidth = 1024; // only the first row of the ramp is used. L
 
 bool applyRenderStyle(const ProjectSettings& settings, render::Renderer& renderer, RenderStyleState& state) {
     renderer.setLightsPerObject(settings.pointLightsPerObject); // just a few values, so passed every time
-    renderer.setShadows({settings.shadows, settings.shadowCascades, settings.shadowMapSize, settings.shadowDistance, settings.shadowLocalSlots, settings.shadowLocalSize});
+    renderer.setShadows({settings.shadows, settings.shadowCascades, settings.shadowMapSize, settings.shadowDistance, settings.shadowLocalSlots, settings.shadowLocalSize, settings.shadowSunSoftness});
     renderer.setSoftParticles(settings.softParticles && renderer.softParticlesSupported());
     renderer.setDecals(settings.decals); // no supported() test: drawDecals does nothing without the scene depth (WebGPU), and the scene may not exist yet here
     renderer.setAmbientOcclusion(settings.ambientOcclusion, settings.ambientOcclusionRadius, settings.ambientOcclusionStrength, settings.ambientOcclusionSamples); // like decals: no supported() test
