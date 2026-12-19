@@ -959,6 +959,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
             drawList.clear();
             game->buildFrame(ctx, now, frame, drawList);
             feedback.addParticles(drawList); // effects from the feedback table (drawn after opaque 3D)
+            feedback.addDistortions(drawList); // rings from `shockwave` rows: only while one is alive
             if (project.settings.decals) feedback.addDecals(drawList); // pictures left by `decal` rows (needs Renderer::setDecals, applyRenderStyle)
             front.afterBuildFrame(frame);
             frame.time = static_cast<f32>(std::fmod(now, 4096.0)); // wind sway (wraps within f32 precision)
