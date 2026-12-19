@@ -137,6 +137,10 @@ MEALKIT_STRUCT(ProjectSettings) {
     // Soft particles (docs/ROADMAP.md visual feedback C): particles whose .fx has softDepth fade out where they meet a surface. Needs the scene depth
     // to be read, so it is off by default; ignored where Renderer::softParticlesSupported() is false
     MEALKIT_VIEW_FIELD(bool, softParticles, false, "Soft particles (fade where particles meet surfaces)");
+    // Decals (docs/ROADMAP.md visual feedback A): game.feedback rows with a `decal` image leave pictures projected onto the surfaces at the event
+    // position. Costs one draw call and one box per decal, and keeps the scene depth like soft particles do, so it is off by default; ignored where
+    // Renderer::decalsSupported() is false
+    MEALKIT_VIEW_FIELD(bool, decals, false, "Decals (feedback pictures projected on surfaces)");
     // Small-object distance cull (asset::ModelKindSettings::cullSize; kind = folder under assets/models/): screen size below which instances aren't drawn, 0 = off
     MEALKIT_VIEW_FIELD(f32, cullCharactersSize, asset::kDefaultKindSettings[0].cullSize, "Cull below screen size: characters");
     MEALKIT_VIEW_FIELD(f32, cullPropsSize, asset::kDefaultKindSettings[1].cullSize, "Cull below screen size: props");

@@ -55,6 +55,7 @@
 #include "mealkit/render/DrawList.h"
 #include "mealkit/rhi/GpuCapture.h"
 #include "mealkit/render/Renderer.h"
+#include "mealkit/render/Sprites.h"
 #include "mealkit/scene/Scene.h"
 
 #if MEALKIT_DEBUG_UI
@@ -593,6 +594,8 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
     feedback::Player feedback; // built without the audio module: no sound
     const audio::Engine* audioStats = nullptr;
 #endif
+    render::SpriteTextures decalTextures(renderer); // feedback decal images (premultiplied alpha PNGs, same loader as sprites)
+    feedback.setDecalTextures([&decalTextures](const std::string& image) { return decalTextures.get(image).index; });
 
     // View-side services: input actions (assets/input.bindings + keys rebound by the player), string tables, game UI, player settings, view tuning.
     // Automated runs (--exit-tick) use default settings and don't save (so this PC's settings don't change test results; window size from the command line)
@@ -956,6 +959,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
             drawList.clear();
             game->buildFrame(ctx, now, frame, drawList);
             feedback.addParticles(drawList); // effects from the feedback table (drawn after opaque 3D)
+            if (project.settings.decals) feedback.addDecals(drawList); // pictures left by `decal` rows (needs Renderer::setDecals, applyRenderStyle)
             front.afterBuildFrame(frame);
             frame.time = static_cast<f32>(std::fmod(now, 4096.0)); // wind sway (wraps within f32 precision)
 #if MEALKIT_DEBUG_UI
