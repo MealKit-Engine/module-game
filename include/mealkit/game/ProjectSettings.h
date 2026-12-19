@@ -154,14 +154,14 @@ MEALKIT_STRUCT(ProjectSettings) {
     MEALKIT_VIEW_FIELD(u32, ambientOcclusionSamples, 8, "Ambient occlusion: samples per pixel (4-16; about 0.06 ms each at 720p)");
     // Probe volume global illumination (prototype, render::Renderer::setProbeGi): off by default; a fixed 8 x 4 x 8 grid of ambient cubes over the box around the center
     // (half sizes below, in meters), refreshed a few probes per frame from small scene renders. Surfaces inside the box take their ambient light from it. Needs compute
-    MEALKIT_VIEW_FIELD(bool, probeGi, false, "Probe volume GI (colored bounce light and darker covered corners in a box around the center; about +1 ms at 2 probes per frame, +0.5 ms for each more)");
+    MEALKIT_VIEW_FIELD(bool, probeGi, false, "Probe volume GI (colored bounce light and darker covered corners in a box around the center; about +0.9 ms at 2 probes per frame, +0.25 ms for each more; nothing while the scene stands still)");
     MEALKIT_VIEW_FIELD(f32, probeGiCenterX, 0.0f, "Probe GI: box center x (m)");
     MEALKIT_VIEW_FIELD(f32, probeGiCenterY, 2.0f, "Probe GI: box center y (m)");
     MEALKIT_VIEW_FIELD(f32, probeGiCenterZ, 0.0f, "Probe GI: box center z (m)");
     MEALKIT_VIEW_FIELD(f32, probeGiHalfX, 12.0f, "Probe GI: box half size x (m)");
     MEALKIT_VIEW_FIELD(f32, probeGiHalfY, 3.0f, "Probe GI: box half size y (m)");
     MEALKIT_VIEW_FIELD(f32, probeGiHalfZ, 12.0f, "Probe GI: box half size z (m)");
-    MEALKIT_VIEW_FIELD(u32, probeGiPerFrame, 2, "Probe GI: probes refreshed per frame (1-256; each is six small scene draws)");
+    MEALKIT_VIEW_FIELD(u32, probeGiPerFrame, 2, "Probe GI: probes refreshed per frame (1-16; each is six small scene draws)");
     MEALKIT_VIEW_FIELD(f32, probeGiIntensity, 1.0f, "Probe GI: strength of the bounce light (0-4)");
     // The player's graphics preset (settings screen: Low, Medium, High) cuts the opt-in features below down per frame (render::Renderer::setQualityLevel); High is every
     // feature as set here. A game where shadows or fog decide what a player sees locks the preset so every peer sees the same
