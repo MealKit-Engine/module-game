@@ -159,6 +159,12 @@ MEALKIT_STRUCT(ProjectSettings) {
     MEALKIT_VIEW_FIELD(f32, edgeOutlineWidth, 1.0f, "Edge outline: width in pixels (1-4)");
     MEALKIT_VIEW_FIELD(f32, edgeOutlineThreshold, 0.5f, "Edge outline: how sharp a crease must be (0.05-4, higher = fewer inner lines)");
     MEALKIT_VIEW_FIELD(f32, edgeOutlineOpacity, 1.0f, "Edge outline: opacity (0-1)");
+    // Contact shadows (Renderer::setContactShadows, shaders/ContactShadows.hlsl): a short screen space ray toward the sun from every sun facing pixel, for small sharp shadows the
+    // cascaded shadow maps are too coarse for. One fullscreen draw; keeps the scene depth like decals do, so it is off by default; ignored where Renderer::contactShadowsSupported() is false
+    MEALKIT_VIEW_FIELD(bool, contactShadows, false, "Contact shadows (small sharp shadows near objects)");
+    MEALKIT_VIEW_FIELD(f32, contactShadowsLength, 0.6f, "Contact shadows: ray length in meters (0.05-4)");
+    MEALKIT_VIEW_FIELD(f32, contactShadowsStrength, 0.7f, "Contact shadows: darkness (0-1)");
+    MEALKIT_VIEW_FIELD(u32, contactShadowsSteps, 12u, "Contact shadows: samples per ray (2-32)");
     // Small-object distance cull (asset::ModelKindSettings::cullSize; kind = folder under assets/models/): screen size below which instances aren't drawn, 0 = off
     MEALKIT_VIEW_FIELD(f32, cullCharactersSize, asset::kDefaultKindSettings[0].cullSize, "Cull below screen size: characters");
     MEALKIT_VIEW_FIELD(f32, cullPropsSize, asset::kDefaultKindSettings[1].cullSize, "Cull below screen size: props");
