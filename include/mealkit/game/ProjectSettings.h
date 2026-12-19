@@ -152,6 +152,11 @@ MEALKIT_STRUCT(ProjectSettings) {
     MEALKIT_VIEW_FIELD(f32, ambientOcclusionRadius, 0.6f, "Ambient occlusion: radius (world units)");
     MEALKIT_VIEW_FIELD(f32, ambientOcclusionStrength, 1.0f, "Ambient occlusion: strength (0-4)");
     MEALKIT_VIEW_FIELD(u32, ambientOcclusionSamples, 8, "Ambient occlusion: samples per pixel (4-16; about 0.06 ms each at 720p)");
+    // Volumetric fog (render::Renderer::setVolumetricFog): off by default. Needs compute; adds to the classic fog, so keep that thin
+    MEALKIT_VIEW_FIELD(bool, volumetricFog, false, "Volumetric fog (light scattering through haze: sun shafts, glowing lights; about +0.4 ms)");
+    MEALKIT_VIEW_FIELD(f32, volumetricFogDensity, 0.02f, "Volumetric fog: density (1/m, 0.01-0.05 is light haze)");
+    MEALKIT_VIEW_FIELD(f32, volumetricFogDistance, 60.0f, "Volumetric fog: distance covered (m)");
+    MEALKIT_VIEW_FIELD(f32, volumetricFogHeightFalloff, 0.0f, "Volumetric fog: thinning with height (1/m, 0 = uniform)");
     // Camera motion blur (render::Renderer::setMotionBlur): off by default. Camera motion only
     MEALKIT_VIEW_FIELD(bool, motionBlur, false, "Camera motion blur (smears the picture along camera movement; about +0.3 ms)");
     MEALKIT_VIEW_FIELD(f32, motionBlurShutter, 0.5f, "Motion blur: fraction of the motion blurred (0-2)");
