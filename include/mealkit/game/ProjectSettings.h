@@ -148,6 +148,11 @@ MEALKIT_STRUCT(ProjectSettings) {
     MEALKIT_VIEW_FIELD(f32, ambientOcclusionRadius, 0.6f, "Ambient occlusion: radius (world units)");
     MEALKIT_VIEW_FIELD(f32, ambientOcclusionStrength, 1.0f, "Ambient occlusion: strength (0-4)");
     MEALKIT_VIEW_FIELD(u32, ambientOcclusionSamples, 8, "Ambient occlusion: samples per pixel (4-16; about 0.06 ms each at 720p)");
+    // Sun light shafts (docs/ROADMAP.md visual feedback E): glow around objects in front of the sun, in the main view, only while the sun is on screen
+    // or just off it. Two fullscreen draws; keeps the scene depth like decals do, so it is off by default; ignored where Renderer::lightShaftsSupported() is false
+    MEALKIT_VIEW_FIELD(bool, lightShafts, false, "Light shafts (glow around objects in front of the sun)");
+    MEALKIT_VIEW_FIELD(f32, lightShaftsIntensity, 0.5f, "Light shafts: intensity (0-4)");
+    MEALKIT_VIEW_FIELD(f32, lightShaftsLength, 0.8f, "Light shafts: how far toward the sun each ray reaches (0.1-1)");
     // Small-object distance cull (asset::ModelKindSettings::cullSize; kind = folder under assets/models/): screen size below which instances aren't drawn, 0 = off
     MEALKIT_VIEW_FIELD(f32, cullCharactersSize, asset::kDefaultKindSettings[0].cullSize, "Cull below screen size: characters");
     MEALKIT_VIEW_FIELD(f32, cullPropsSize, asset::kDefaultKindSettings[1].cullSize, "Cull below screen size: props");
