@@ -60,6 +60,9 @@ using HeadlessSession = session::LocalSession;
 bool startHeadlessSession(HeadlessSession& session, const MatchOptions& options, u64 seed);
 void printFinal(u32 tick, u64 hash, bool desynced);
 void printFinalState(const reflect::TypeInfo& type, const void* state); // --final-state
+// --state-trace: "T <tick>" then one "path value" line per field (bool, int, uint, float, enum by number); same path names whatever the layout
+std::FILE* openStateTrace(const std::string& path);
+void writeStateTrace(std::FILE* file, u32 tick, const reflect::TypeInfo& type, const void* state);
 // --query: one "QUERY {json}" line with the state and tuning fields (all, or only the paths/subtrees in paths)
 void printQuery(u32 tick, u64 hash, bool desynced, const reflect::TypeInfo& stateType, const void* state, const reflect::TypeInfo& tuningType,
                 const void* tuning, const std::vector<std::string>& paths);
@@ -96,16 +99,20 @@ int replayHeadless(const MatchOptions& options, u64 contentHash, Start&& start, 
     start(*world, rec.match, options.physicsThreads);
     HashLog hashLog;
     if (!options.hashLogPath.empty() && !hashLog.open(options.hashLogPath)) return 1;
+    std::FILE* trace = options.stateTracePath.empty() ? nullptr : openStateTrace(options.stateTracePath);
+    if (!options.stateTracePath.empty() && !trace) return 1;
     u32 firstMismatch = 0xFFFFFFFFu;
     u64 hash = 0;
     for (u32 t = 0; t < ticks; ++t) {
         world->step(rec.inputs[t]);
         hash = world->hash();
         hashLog.write(t, hash);
+        if (trace && (t % options.stateTraceEvery == 0 || t + 1 == ticks)) writeStateTrace(trace, t, reflect::typeOf<std::remove_cvref_t<decltype(world->state)>>(), &world->state);
         if (scenario) scenario->afterTick(t, &world->state);
         if (hash != rec.hashes[t] && firstMismatch == 0xFFFFFFFFu) firstMismatch = t;
     }
     hashLog.close();
+    if (trace) std::fclose(trace);
     const bool ok = firstMismatch == 0xFFFFFFFFu;
     if (scenario) {
         if (!ok) MEALKIT_INFO("Recorded hashes differ from tick %u (simulation results changed since recording)", firstMismatch);

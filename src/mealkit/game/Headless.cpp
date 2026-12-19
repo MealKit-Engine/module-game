@@ -107,6 +107,38 @@ void printStateValues(const reflect::TypeInfo& type, const void* data, const std
 
 void printFinalState(const reflect::TypeInfo& type, const void* state) { printStateValues(type, state, ""); }
 
+namespace {
+
+void traceValues(std::FILE* file, const reflect::TypeInfo& type, const void* data, const std::string& prefix) {
+    for (const reflect::FieldInfo& f : type.fields) {
+        const reflect::ValueInfo& v = *f.value;
+        const void* at = static_cast<const u8*>(data) + f.offset;
+        const std::string path = prefix + f.name;
+        if (v.kind == reflect::Kind::Struct && v.type) {
+            traceValues(file, *v.type, at, path + ".");
+        } else if (v.kind == reflect::Kind::Array && v.element && v.element->kind == reflect::Kind::Struct && v.element->type) {
+            for (u32 i = 0; i < v.count; ++i)
+                traceValues(file, *v.element->type, static_cast<const u8*>(at) + i * v.element->size, path + "[" + std::to_string(i) + "].");
+        } else if (v.kind == reflect::Kind::Bool || v.kind == reflect::Kind::Int || v.kind == reflect::Kind::UInt || v.kind == reflect::Kind::Float) {
+            const std::string text = v.kind == reflect::Kind::Bool ? (*static_cast<const bool*>(at) ? "1" : "0") : reflect::formatScalar(v, at);
+            std::fprintf(file, "%s %s\n", path.c_str(), text.c_str());
+        }
+    }
+}
+
+} // namespace
+
+std::FILE* openStateTrace(const std::string& path) {
+    std::FILE* file = std::fopen(path.c_str(), "wb");
+    if (!file) MEALKIT_ERROR("Cannot write state trace %s", path.c_str());
+    return file;
+}
+
+void writeStateTrace(std::FILE* file, u32 tick, const reflect::TypeInfo& type, const void* state) {
+    std::fprintf(file, "T %u\n", tick);
+    traceValues(file, type, state, "");
+}
+
 void printQuery(u32 tick, u64 hash, bool desynced, const reflect::TypeInfo& stateType, const void* state, const reflect::TypeInfo& tuningType,
                 const void* tuning, const std::vector<std::string>& paths) {
     char head[96];

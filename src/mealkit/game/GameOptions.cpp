@@ -53,6 +53,8 @@ void printGameUsage(const char* name, bool headless) {
                     "  --test <file>          run a scenario test (tests/*.scenario) and check state values\n"
                     "  --update-expected      with --test: rewrite the == values in the file with the current results\n"
                     "  --write-kinds          write build/editor/kinds.txt and systems.txt (for MkRender) and exit\n"
+                    "  --state-trace <file>   with --replay-inputs: write every state value (\"path value\", enums too) every N ticks, to compare a refactor by field name\n"
+                    "  --state-trace-every <n> tick interval of --state-trace (default 30; the last tick is always written)\n"
                     "  --final-state          print the state numbers at the last tick (STATE path value)\n"
                     "  --query                print one JSON line at the last tick: QUERY {\"tick\",\"hash\",\"state\":{path:text},\"tuning\":{...}} (needs --exit-tick)\n"
                     "  --query-path <path>    with --query: only this field or subtree (repeatable)\n"
@@ -160,6 +162,8 @@ bool parseGameArgs(int argc, char** argv, MatchOptions& o, WindowOptions* window
         else if (a == "--test" && headless && next(v)) o.testPath = v;
         else if (a == "--update-expected" && headless) o.updateExpected = true;
         else if (a == "--write-kinds" && headless) o.writeKinds = true;
+        else if (a == "--state-trace" && headless && next(v)) o.stateTracePath = v;
+        else if (a == "--state-trace-every" && headless && next(v)) o.stateTraceEvery = u32Of(v) ? u32Of(v) : 1u;
         else if (a == "--final-state" && headless) o.finalState = true;
         else if (a == "--query" && headless) o.query = true;
         else if (a == "--query-path" && headless && next(v)) o.queryPaths.push_back(v);

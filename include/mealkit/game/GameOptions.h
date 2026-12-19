@@ -43,6 +43,8 @@ struct MatchOptions {
     u32 verifyMaxTicks = 216000;  // --verify-max-ticks: longer recordings are rejected, not cut (one hour at 60 Hz)
     std::string testPath;         // headless --test: scenario file (game/Scenario.h)
     bool gym = false;             // --gym: headless learning-agent environment on stdin/stdout (game/Gym.h)
+    std::string stateTracePath;   // headless --replay-inputs --state-trace <file>: every state value each stateTraceEvery ticks (game/Headless.h)
+    u32 stateTraceEvery = 30;     // --state-trace-every: tick interval (the last tick is always written)
     bool finalState = false;      // --final-state: print the numbers of the state at the last tick ("STATE path value")
     bool query = false;           // --query: print one JSON line "QUERY {...}" (tick, hash, state and tuning fields) at the last tick
     std::vector<std::string> queryPaths; // --query-path <path>: only these fields or subtrees (repeatable); none = all

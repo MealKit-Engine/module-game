@@ -50,9 +50,12 @@ void Frontend::update(f64 now, f64 dt, const Input& input, bool padAllowed, Game
         ctx.viewTuningData = m_viewTuning.view();
     }
     m_pads.update(dt);
-    // The UI takes mouse/focus first (clicks on the UI aren't received by the game). Keyboard/gamepad navigation uses last frame's ui.* actions
-    m_ui.update({&input, &m_actions, ctx.mouseAllowed, ctx.keyboardAllowed}, ctx.viewport, dt);
-    if (m_ui.wantsMouse()) ctx.mouseAllowed = false;
+    // The UI takes mouse/focus first (clicks on the UI aren't received by the game). Keyboard/gamepad navigation uses last frame's ui.* actions.
+    // A captured cursor is hidden and held at the window center: it points at nothing, so the UI gets no mouse (a HUD panel in the middle
+    // of the screen would otherwise take the mouse and the camera would only turn when a big move carried the pointer off it)
+    const bool uiMouse = ctx.mouseAllowed && !ctx.window.cursorCaptured();
+    m_ui.update({&input, &m_actions, uiMouse, ctx.keyboardAllowed}, ctx.viewport, dt);
+    if (uiMouse && m_ui.wantsMouse()) ctx.mouseAllowed = false;
     if (m_ui.wantsKeyboard()) ctx.keyboardAllowed = false;
     // Typing in a text field: a window with no keyboard (Android) asks for the text itself (Window::setTextInput)
     if (m_ui.wantsKeyboard() && !ctx.window.textInputActive()) {
