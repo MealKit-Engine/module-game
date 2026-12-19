@@ -125,6 +125,9 @@ MEALKIT_STRUCT(ProjectSettings) {
     MEALKIT_VIEW_FIELD(u32, shadowCascades, 2, "Shadow cascades (1-2)");
     MEALKIT_VIEW_FIELD(u32, shadowMapSize, 1024, "Shadow map size (px)");
     MEALKIT_VIEW_FIELD(f32, shadowDistance, 40.0f, "Shadow distance (m)");
+    // Spot and point light shadows (render::ShadowSettings::localSlots/localSize): tiles of the local shadow atlas (0 = none, no cost), a spot light with castShadow takes 1, a point light 6
+    MEALKIT_VIEW_FIELD(u32, shadowLocalSlots, 0, "Local light shadow tiles (0-24; spot 1, point 6)");
+    MEALKIT_VIEW_FIELD(u32, shadowLocalSize, 512, "Local light shadow tile size (px)");
     // Forward+ (docs/DECISIONS.md 2026-12-17, render::ForwardPlusSettings): a compute pass lists the point lights of each cluster of the view, so a
     // scene can have thousands of lights instead of the nearest few per object (without it: 255 per frame, forwardPlusMaxLights with it). Off = never,
     // On = always, Auto (default) = only in frames with more than forwardPlusAutoLights lights (it leaves below 90% of that), so a scene with few
