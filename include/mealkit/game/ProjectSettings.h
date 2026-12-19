@@ -171,7 +171,11 @@ MEALKIT_STRUCT(ProjectSettings) {
     MEALKIT_VIEW_FIELD(f32, volumetricFogDensity, 0.02f, "Volumetric fog: density (1/m, 0.01-0.05 is light haze)");
     MEALKIT_VIEW_FIELD(f32, volumetricFogDistance, 60.0f, "Volumetric fog: distance covered (m)");
     MEALKIT_VIEW_FIELD(f32, volumetricFogHeightFalloff, 0.0f, "Volumetric fog: thinning with height (1/m, 0 = uniform)");
-    // Camera motion blur (render::Renderer::setMotionBlur): off by default. Camera motion only
+    // Screen space reflections (render::Renderer::setScreenSpaceReflections): off by default. Skinned and translucent meshes do not reflect, quality Medium and Low switch it off
+    MEALKIT_VIEW_FIELD(bool, screenSpaceReflections, false, "Screen space reflections (shiny surfaces mirror what is on screen; about +1 ms)");
+    MEALKIT_VIEW_FIELD(f32, screenSpaceReflectionsIntensity, 1.0f, "Screen space reflections: strength (0-2)");
+    MEALKIT_VIEW_FIELD(f32, screenSpaceReflectionsDistance, 20.0f, "Screen space reflections: how far a reflection reaches (m)");
+    // Camera motion blur (render::Renderer::setMotionBlur): off by default. Moving objects blur too when the view code sets their previous transform (render::setPreviousTransform)
     MEALKIT_VIEW_FIELD(bool, motionBlur, false, "Camera motion blur (smears the picture along camera movement; about +0.3 ms)");
     MEALKIT_VIEW_FIELD(f32, motionBlurShutter, 0.5f, "Motion blur: fraction of the motion blurred (0-2)");
     // Depth of field (render::Renderer::setDepthOfField): off by default. The focus distance is a fixed value here; a game that follows its player calls setDepthOfField itself
