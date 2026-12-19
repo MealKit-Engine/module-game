@@ -623,6 +623,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         front.init(c);
         if (win.openSettings) front.settings().open();
     }
+    if (win.quality >= 0) renderer.setQualityLevel(static_cast<u32>(win.quality)); // after the settings were applied (the benchmarks compare the levels)
     // Dynamic resolution: off for automated runs (tests/benchmarks) so images don't vary with GPU speed. --render-scale fixes the scale
     if (automated || win.renderScale > 0.0f) {
         const render::ResolutionSettings& r = renderer.resolution();
