@@ -165,6 +165,11 @@ MEALKIT_STRUCT(ProjectSettings) {
     MEALKIT_VIEW_FIELD(f32, contactShadowsLength, 0.6f, "Contact shadows: ray length in meters (0.05-4)");
     MEALKIT_VIEW_FIELD(f32, contactShadowsStrength, 0.7f, "Contact shadows: darkness (0-1)");
     MEALKIT_VIEW_FIELD(u32, contactShadowsSteps, 12u, "Contact shadows: samples per ray (2-32)");
+    // Hatching (Renderer::setHatching): screen space diagonal lines over the dark steps of the toon ramp, so Toon shadows look drawn. Toon lighting only; no extra pass
+    MEALKIT_VIEW_FIELD(bool, hatching, false, "Hatching (drawn lines in Toon shadows)");
+    MEALKIT_VIEW_FIELD(f32, hatchingSpacing, 4.0f, "Hatching: distance between lines in pixels (2-32)");
+    MEALKIT_VIEW_FIELD(f32, hatchingStrength, 0.7f, "Hatching: how dark the lines are (0-1)");
+    MEALKIT_VIEW_FIELD(f32, hatchingThreshold, 0.6f, "Hatching: toon ramp value under which lines appear (0-1; half of it adds a second direction)");
     // Small-object distance cull (asset::ModelKindSettings::cullSize; kind = folder under assets/models/): screen size below which instances aren't drawn, 0 = off
     MEALKIT_VIEW_FIELD(f32, cullCharactersSize, asset::kDefaultKindSettings[0].cullSize, "Cull below screen size: characters");
     MEALKIT_VIEW_FIELD(f32, cullPropsSize, asset::kDefaultKindSettings[1].cullSize, "Cull below screen size: props");

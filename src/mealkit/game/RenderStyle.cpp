@@ -18,6 +18,7 @@ bool applyRenderStyle(const ProjectSettings& settings, render::Renderer& rendere
     renderer.setAmbientOcclusion(settings.ambientOcclusion, settings.ambientOcclusionRadius, settings.ambientOcclusionStrength, settings.ambientOcclusionSamples); // like decals: no supported() test
     renderer.setLightShafts(settings.lightShafts, settings.lightShaftsIntensity, settings.lightShaftsLength);
     renderer.setContactShadows(settings.contactShadows, settings.contactShadowsLength, settings.contactShadowsStrength, settings.contactShadowsSteps);
+    renderer.setHatching(settings.hatching, settings.hatchingSpacing, settings.hatchingStrength, settings.hatchingThreshold);
     renderer.setEdgeOutline(settings.edgeOutline, settings.edgeOutlineWidth, settings.edgeOutlineThreshold, {0.02f, 0.02f, 0.03f}, settings.edgeOutlineOpacity);
     render::ForwardPlusSettings forwardPlus;
     const bool supported = renderer.forwardPlusSupported();
