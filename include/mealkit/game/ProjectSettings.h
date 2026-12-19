@@ -141,6 +141,13 @@ MEALKIT_STRUCT(ProjectSettings) {
     // position. Costs one draw call and one box per decal, and keeps the scene depth like soft particles do, so it is off by default; ignored where
     // Renderer::decalsSupported() is false
     MEALKIT_VIEW_FIELD(bool, decals, false, "Decals (feedback pictures projected on surfaces)");
+    // Ambient occlusion (docs/ROADMAP.md visual feedback B): darkens creases and contact points in the main view (half resolution, four fullscreen draws,
+    // about 0.7 ms at 720p on integrated graphics with the default 8 samples). Keeps the scene depth like decals do, so it is off by default; ignored where
+    // Renderer::ambientOcclusionSupported() is false. The radius is in world units
+    MEALKIT_VIEW_FIELD(bool, ambientOcclusion, false, "Ambient occlusion (darker creases and contact points)");
+    MEALKIT_VIEW_FIELD(f32, ambientOcclusionRadius, 0.6f, "Ambient occlusion: radius (world units)");
+    MEALKIT_VIEW_FIELD(f32, ambientOcclusionStrength, 1.0f, "Ambient occlusion: strength (0-4)");
+    MEALKIT_VIEW_FIELD(u32, ambientOcclusionSamples, 8, "Ambient occlusion: samples per pixel (4-16; about 0.06 ms each at 720p)");
     // Small-object distance cull (asset::ModelKindSettings::cullSize; kind = folder under assets/models/): screen size below which instances aren't drawn, 0 = off
     MEALKIT_VIEW_FIELD(f32, cullCharactersSize, asset::kDefaultKindSettings[0].cullSize, "Cull below screen size: characters");
     MEALKIT_VIEW_FIELD(f32, cullPropsSize, asset::kDefaultKindSettings[1].cullSize, "Cull below screen size: props");
