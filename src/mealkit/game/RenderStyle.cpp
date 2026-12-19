@@ -12,6 +12,8 @@ constexpr u32 kMaxRampWidth = 1024; // only the first row of the ramp is used. L
 
 bool applyRenderStyle(const ProjectSettings& settings, render::Renderer& renderer, RenderStyleState& state) {
     renderer.setTaa(settings.taa, settings.taaFeedback);
+    renderer.setProbeGi(settings.probeGi, {settings.probeGiCenterX, settings.probeGiCenterY, settings.probeGiCenterZ}, {settings.probeGiHalfX, settings.probeGiHalfY, settings.probeGiHalfZ},
+                        settings.probeGiPerFrame, settings.probeGiIntensity);
     renderer.setVolumetricFog(settings.volumetricFog, settings.volumetricFogDensity, 0.5f, settings.volumetricFogDistance, settings.volumetricFogHeightFalloff);
     renderer.setMotionBlur(settings.motionBlur, settings.motionBlurShutter);
     renderer.setDepthOfField(settings.depthOfField, settings.depthOfFieldFocus, settings.depthOfFieldBlur);
