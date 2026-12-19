@@ -171,6 +171,8 @@ MEALKIT_STRUCT(ProjectSettings) {
     MEALKIT_VIEW_FIELD(f32, volumetricFogDensity, 0.02f, "Volumetric fog: density (1/m, 0.01-0.05 is light haze)");
     MEALKIT_VIEW_FIELD(f32, volumetricFogDistance, 60.0f, "Volumetric fog: distance covered (m)");
     MEALKIT_VIEW_FIELD(f32, volumetricFogHeightFalloff, 0.0f, "Volumetric fog: thinning with height (1/m, 0 = uniform)");
+    // Shadow cache (render::Renderer::setShadowCache): off by default. Skips a shadow atlas whose casters, lights and camera did not change
+    MEALKIT_VIEW_FIELD(bool, shadowCache, false, "Shadow cache (reuses the shadow maps of a still scene, local light shadows while the camera moves; costs about 0.1 ms per 10000 instances)");
     // Screen space reflections (render::Renderer::setScreenSpaceReflections): off by default. Skinned and translucent meshes do not reflect, quality Medium and Low switch it off
     MEALKIT_VIEW_FIELD(bool, screenSpaceReflections, false, "Screen space reflections (shiny surfaces mirror what is on screen; about +1 ms)");
     MEALKIT_VIEW_FIELD(f32, screenSpaceReflectionsIntensity, 1.0f, "Screen space reflections: strength (0-2)");

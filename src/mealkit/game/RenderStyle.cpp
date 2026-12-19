@@ -15,6 +15,7 @@ bool applyRenderStyle(const ProjectSettings& settings, render::Renderer& rendere
     renderer.setProbeGi(settings.probeGi, {settings.probeGiCenterX, settings.probeGiCenterY, settings.probeGiCenterZ}, {settings.probeGiHalfX, settings.probeGiHalfY, settings.probeGiHalfZ},
                         settings.probeGiPerFrame, settings.probeGiIntensity);
     renderer.setVolumetricFog(settings.volumetricFog, settings.volumetricFogDensity, 0.5f, settings.volumetricFogDistance, settings.volumetricFogHeightFalloff);
+    renderer.setShadowCache(settings.shadowCache);
     renderer.setScreenSpaceReflections(settings.screenSpaceReflections, settings.screenSpaceReflectionsIntensity, settings.screenSpaceReflectionsDistance);
     renderer.setMotionBlur(settings.motionBlur, settings.motionBlurShutter);
     renderer.setDepthOfField(settings.depthOfField, settings.depthOfFieldFocus, settings.depthOfFieldBlur);
