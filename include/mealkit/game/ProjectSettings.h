@@ -152,6 +152,7 @@ MEALKIT_STRUCT(ProjectSettings) {
     MEALKIT_VIEW_FIELD(f32, ambientOcclusionRadius, 0.6f, "Ambient occlusion: radius (world units)");
     MEALKIT_VIEW_FIELD(f32, ambientOcclusionStrength, 1.0f, "Ambient occlusion: strength (0-4)");
     MEALKIT_VIEW_FIELD(u32, ambientOcclusionSamples, 8, "Ambient occlusion: samples per pixel (4-16; about 0.06 ms each at 720p)");
+    MEALKIT_VIEW_FIELD(bool, ambientOcclusionGtao, false, "Ambient occlusion: ground truth AO (horizon based, cleaner than the default estimator)");
     // Sun light shafts (docs/ROADMAP.md visual feedback E): glow around objects in front of the sun, in the main view, only while the sun is on screen
     // or just off it. Two fullscreen draws; keeps the scene depth like decals do, so it is off by default; ignored where Renderer::lightShaftsSupported() is false
     MEALKIT_VIEW_FIELD(bool, lightShafts, false, "Light shafts (glow around objects in front of the sun)");
