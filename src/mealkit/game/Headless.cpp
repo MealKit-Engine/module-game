@@ -119,6 +119,14 @@ void traceValues(std::FILE* file, const reflect::TypeInfo& type, const void* dat
         } else if (v.kind == reflect::Kind::Array && v.element && v.element->kind == reflect::Kind::Struct && v.element->type) {
             for (u32 i = 0; i < v.count; ++i)
                 traceValues(file, *v.element->type, static_cast<const u8*>(at) + i * v.element->size, path + "[" + std::to_string(i) + "].");
+        } else if (v.kind == reflect::Kind::Container && v.ops) { // Pool, ComponentStore: the live slots, by label when the container has one
+            for (u32 slot = 0; slot < v.ops->capacity(at); ++slot) {
+                if (!v.ops->live(at, slot)) continue;
+                const reflect::ValueInfo* item = v.ops->element ? v.ops->element(at, slot) : v.element;
+                if (!item || item->kind != reflect::Kind::Struct || !item->type) continue;
+                const std::string label = v.ops->label ? v.ops->label(at, slot) : std::to_string(slot);
+                traceValues(file, *item->type, v.ops->item(at, slot), path + "[" + label + "].");
+            }
         } else if (v.kind == reflect::Kind::Bool || v.kind == reflect::Kind::Int || v.kind == reflect::Kind::UInt || v.kind == reflect::Kind::Float) {
             const std::string text = v.kind == reflect::Kind::Bool ? (*static_cast<const bool*>(at) ? "1" : "0") : reflect::formatScalar(v, at);
             std::fprintf(file, "%s %s\n", path.c_str(), text.c_str());
