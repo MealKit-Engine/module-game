@@ -152,6 +152,9 @@ MEALKIT_STRUCT(ProjectSettings) {
     MEALKIT_VIEW_FIELD(f32, ambientOcclusionRadius, 0.6f, "Ambient occlusion: radius (world units)");
     MEALKIT_VIEW_FIELD(f32, ambientOcclusionStrength, 1.0f, "Ambient occlusion: strength (0-4)");
     MEALKIT_VIEW_FIELD(u32, ambientOcclusionSamples, 8, "Ambient occlusion: samples per pixel (4-16; about 0.06 ms each at 720p)");
+    // The player's graphics preset (settings screen: Low, Medium, High) cuts the opt-in features below down per frame (render::Renderer::setQualityLevel); High is every
+    // feature as set here. A game where shadows or fog decide what a player sees locks the preset so every peer sees the same
+    MEALKIT_VIEW_FIELD(bool, qualityLock, false, "Lock the graphics preset at High (the player's Low and Medium choices are ignored)");
     // Volumetric fog (render::Renderer::setVolumetricFog): off by default. Needs compute; adds to the classic fog, so keep that thin
     MEALKIT_VIEW_FIELD(bool, volumetricFog, false, "Volumetric fog (light scattering through haze: sun shafts, glowing lights; about +0.4 ms)");
     MEALKIT_VIEW_FIELD(f32, volumetricFogDensity, 0.02f, "Volumetric fog: density (1/m, 0.01-0.05 is light haze)");

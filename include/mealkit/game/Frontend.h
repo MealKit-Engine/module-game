@@ -48,6 +48,7 @@ struct FrontendConfig {
     FrameLimiter* limiter = nullptr;
     std::string language;        // game text language (projectLanguage if empty)
     std::string projectLanguage; // language from mealkit.project (default language for looking up missing keys)
+    bool lockQuality = false;    // mealkit.project qualityLock: the player's graphics preset is ignored
     std::string bindingsUserFile; // key file changed by the player. If empty, only project bindings
     std::string settingsFile;     // settings.ini. If empty, runs on defaults and doesn't save
     // View tuning (the game's ViewTuningType). If nullptr, the owner passes ctx.viewTuningData directly (editor)

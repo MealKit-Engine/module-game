@@ -615,6 +615,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         c.limiter = &limiter;
         c.language = win.language;
         c.projectLanguage = project.settings.language;
+        c.lockQuality = project.settings.qualityLock;
         c.bindingsUserFile = run.playerFiles ? userFolder(project.settings) + "/" + input::kBindingsFile : std::string();
         c.settingsFile = playerFiles ? userFolderPath + "/" + settings::kSettingsFile : std::string();
         c.viewTuningType = module.viewTuningType ? module.viewTuningType() : nullptr; // reread when the file changes

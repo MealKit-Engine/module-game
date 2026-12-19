@@ -26,6 +26,7 @@ void Frontend::init(const FrontendConfig& config) {
     t.ui = &m_ui;
     t.actions = &m_actions;
     t.projectLanguage = config.language.empty() ? config.projectLanguage : config.language;
+    t.lockQuality = config.lockQuality;
     m_settings.init(t, config.settingsFile);
 
     if (config.viewTuningType) m_viewTuning.open(*config.viewTuningType, config.viewTuningPath);
