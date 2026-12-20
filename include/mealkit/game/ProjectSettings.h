@@ -128,7 +128,7 @@ MEALKIT_STRUCT(ProjectSettings) {
     // Spot and point light shadows (render::ShadowSettings::localSlots/localSize): tiles of the local shadow atlas (0 = none, no cost), a spot light with castShadow takes 1, a point light 6
     MEALKIT_VIEW_FIELD(u32, shadowLocalSlots, 0, "Local light shadow tiles (0-24; spot 1, point 6)");
     MEALKIT_VIEW_FIELD(u32, shadowLocalSize, 512, "Local light shadow tile size (px)");
-    MEALKIT_VIEW_FIELD(f32, shadowSunSoftness, 0.0f, "Soft sun shadow edges: sun angular radius (degrees, 0 = off, about 1.5 looks soft)");
+    MEALKIT_VIEW_FIELD(f32, shadowSunSoftness, 0.0f, "Soft sun shadow edges: sun angular radius (degrees, 0: off, about 1.5 looks soft)");
     // Forward+ (docs/DECISIONS.md 2026-12-17, render::ForwardPlusSettings): a compute pass lists the point lights of each cluster of the view, so a
     // scene can have thousands of lights instead of the nearest few per object (without it: 255 per frame, forwardPlusMaxLights with it). Off = never,
     // On = always, Auto (default) = only in frames with more than forwardPlusAutoLights lights (it leaves below 90% of that), so a scene with few
@@ -170,7 +170,7 @@ MEALKIT_STRUCT(ProjectSettings) {
     MEALKIT_VIEW_FIELD(bool, volumetricFog, false, "Volumetric fog (light scattering through haze: sun shafts, glowing lights; about +0.4 ms)");
     MEALKIT_VIEW_FIELD(f32, volumetricFogDensity, 0.02f, "Volumetric fog: density (1/m, 0.01-0.05 is light haze)");
     MEALKIT_VIEW_FIELD(f32, volumetricFogDistance, 60.0f, "Volumetric fog: distance covered (m)");
-    MEALKIT_VIEW_FIELD(f32, volumetricFogHeightFalloff, 0.0f, "Volumetric fog: thinning with height (1/m, 0 = uniform)");
+    MEALKIT_VIEW_FIELD(f32, volumetricFogHeightFalloff, 0.0f, "Volumetric fog: thinning with height (1/m, 0: uniform)");
     // Shadow cache (render::Renderer::setShadowCache): off by default. Skips a shadow atlas whose casters, lights and camera did not change
     MEALKIT_VIEW_FIELD(bool, shadowCache, false, "Shadow cache (reuses the shadow maps of a still scene, local light shadows while the camera moves; costs about 0.1 ms per 10000 instances)");
     // Screen space reflections (render::Renderer::setScreenSpaceReflections): off by default. Skinned and translucent meshes do not reflect, quality Medium and Low switch it off
@@ -197,7 +197,7 @@ MEALKIT_STRUCT(ProjectSettings) {
     // like decals do, so it is off by default; ignored where Renderer::edgeOutlineSupported() is false. Particles, sprites and decals are not outlined
     MEALKIT_VIEW_FIELD(bool, edgeOutline, false, "Edge outline (ink lines on silhouettes and creases)");
     MEALKIT_VIEW_FIELD(f32, edgeOutlineWidth, 1.0f, "Edge outline: width in pixels (1-4)");
-    MEALKIT_VIEW_FIELD(f32, edgeOutlineThreshold, 0.5f, "Edge outline: how sharp a crease must be (0.05-4, higher = fewer inner lines)");
+    MEALKIT_VIEW_FIELD(f32, edgeOutlineThreshold, 0.5f, "Edge outline: how sharp a crease must be (0.05-4, higher: fewer inner lines)");
     MEALKIT_VIEW_FIELD(f32, edgeOutlineOpacity, 1.0f, "Edge outline: opacity (0-1)");
     // Contact shadows (Renderer::setContactShadows, shaders/ContactShadows.hlsl): a short screen space ray toward the sun from every sun facing pixel, for small sharp shadows the
     // cascaded shadow maps are too coarse for. One fullscreen draw; keeps the scene depth like decals do, so it is off by default; ignored where Renderer::contactShadowsSupported() is false
