@@ -11,6 +11,10 @@
 #include "mealkit/platform/Pack.h"
 #include "mealkit/platform/Paths.h"
 
+#if MEALKIT_ASSET_IMPORT
+#include <vorbis/vorbisenc.h>
+#endif
+
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -332,6 +336,75 @@ bool webWav(const std::string& bytes, std::string& out) {
     return out.size() < bytes.size();
 }
 
+// Interleaved samples -> an Ogg Vorbis file at quality 1..10. The stream serial number is fixed, so the same input gives the same bytes
+bool encodeOgg(const std::vector<float>& samples, u32 channels, u32 rate, u32 quality, std::string& out) {
+    vorbis_info info;
+    vorbis_info_init(&info);
+    if (vorbis_encode_init_vbr(&info, static_cast<long>(channels), static_cast<long>(rate),
+                               static_cast<float>(std::min(quality, 10u)) / 10.0f) != 0) {
+        vorbis_info_clear(&info);
+        return false;
+    }
+    vorbis_comment comment;
+    vorbis_comment_init(&comment);
+    vorbis_dsp_state dsp;
+    vorbis_block block;
+    ogg_stream_state stream;
+    vorbis_analysis_init(&dsp, &info);
+    vorbis_block_init(&dsp, &block);
+    ogg_stream_init(&stream, 1);
+    out.clear();
+    ogg_page page;
+    const auto append = [&] {
+        out.append(reinterpret_cast<const char*>(page.header), static_cast<size_t>(page.header_len));
+        out.append(reinterpret_cast<const char*>(page.body), static_cast<size_t>(page.body_len));
+    };
+    ogg_packet header, comments, books;
+    vorbis_analysis_headerout(&dsp, &comment, &header, &comments, &books);
+    ogg_stream_packetin(&stream, &header);
+    ogg_stream_packetin(&stream, &comments);
+    ogg_stream_packetin(&stream, &books);
+    while (ogg_stream_flush(&stream, &page) != 0) append(); // audio starts on a fresh page
+
+    const size_t frames = samples.size() / channels;
+    for (size_t at = 0;;) {
+        const int n = static_cast<int>(std::min<size_t>(1024, frames - at));
+        if (n > 0) {
+            float** buffer = vorbis_analysis_buffer(&dsp, n);
+            for (int i = 0; i < n; ++i)
+                for (u32 c = 0; c < channels; ++c) buffer[c][i] = samples[(at + static_cast<size_t>(i)) * channels + c];
+        }
+        vorbis_analysis_wrote(&dsp, n); // 0 marks the end of the stream
+        while (vorbis_analysis_blockout(&dsp, &block) == 1) {
+            vorbis_analysis(&block, nullptr);
+            vorbis_bitrate_addblock(&block);
+            ogg_packet packet;
+            while (vorbis_bitrate_flushpacket(&dsp, &packet) == 1) {
+                ogg_stream_packetin(&stream, &packet);
+                while (ogg_stream_pageout(&stream, &page) != 0) append();
+            }
+        }
+        if (n == 0) break;
+        at += static_cast<size_t>(n);
+    }
+    while (ogg_stream_flush(&stream, &page) != 0) append();
+
+    ogg_stream_clear(&stream);
+    vorbis_block_clear(&block);
+    vorbis_dsp_clear(&dsp);
+    vorbis_comment_clear(&comment);
+    vorbis_info_clear(&info);
+    return true;
+}
+
+// A WAV for the desktop pack: Ogg Vorbis. false to keep the original (not plain PCM/float, or not smaller)
+bool oggWav(const std::string& bytes, u32 quality, std::string& out) {
+    std::vector<float> samples;
+    u32 channels = 0, rate = 0;
+    if (!decodeWav(bytes, samples, channels, rate) || samples.empty()) return false;
+    return encodeOgg(samples, channels, rate, quality, out) && out.size() < bytes.size();
+}
+
 // PNG "mkSz" chunk (ancillary, private, safe to copy): the picture's size before the browser cook halved it, as two big-endian
 // u32 (width, height). render::SpriteTextures reports that size, so sprites sized from their texture keep their size on screen
 u32 crc32(const unsigned char* p, size_t n, u32 crc = 0xFFFFFFFFu) {
@@ -473,6 +546,33 @@ bool cookGame(const std::string& outPack, bool web) {
 
     // Browser cook: WAVs as IMA ADPCM at 24 kHz, webHalfTextures PNGs at half size (all cores; the pack loop below takes the results)
     std::map<std::string, std::string> webBytes; // asset → bytes to pack instead of the file
+    std::map<std::string, std::string> oggBytes; // asset → Ogg bytes to pack instead of the WAV
+    // Desktop cook: WAVs as Ogg Vorbis under the same path (the decoder goes by content, not by name)
+    if (const u32 quality = project.settings.shippedSoundQuality; !web && quality > 0) {
+        std::vector<std::string> jobs;
+        for (const std::string& p : reached)
+            if (endsWith(p, ".wav")) jobs.push_back(p);
+        std::vector<std::string> results(jobs.size());
+        std::vector<char> done(jobs.size(), 0);
+        std::vector<u64> sizes(jobs.size(), 0);
+        parallelFor(jobs.size(), [&](size_t i) {
+            std::string bytes;
+            if (!readTextFile(projectDir + "/" + assetFilePath(jobs[i]), bytes)) return;
+            sizes[i] = bytes.size();
+            done[i] = oggWav(bytes, quality, results[i]);
+        });
+        u64 before = 0, after = 0;
+        size_t made = 0;
+        for (size_t i = 0; i < jobs.size(); ++i) {
+            if (!done[i]) continue;
+            ++made;
+            before += sizes[i];
+            after += results[i].size();
+            oggBytes[jobs[i]] = std::move(results[i]);
+        }
+        MEALKIT_INFO("Cook: %zu of %zu WAV files as Ogg Vorbis q%u, %.1f MB -> %.1f MB", made, jobs.size(), quality,
+                     static_cast<double>(before) / (1024.0 * 1024.0), static_cast<double>(after) / (1024.0 * 1024.0));
+    }
     if (web) {
         std::vector<std::string> halves;
         for (const std::string& w : entries(project.settings.webHalfTextures)) halves.push_back(startsWith(w, "assets/") ? w.substr(7) : w);
@@ -548,6 +648,10 @@ bool cookGame(const std::string& outPack, bool web) {
         }
         if (const auto it = webBytes.find(p); it != webBytes.end()) {
             pack.add(packed, it->second, false, chunk); // PNG and ADPCM don't shrink further
+            continue;
+        }
+        if (const auto it = oggBytes.find(p); it != oggBytes.end()) {
+            pack.add(packed, it->second, false, chunk);
             continue;
         }
         std::string bytes;

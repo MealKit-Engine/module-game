@@ -73,6 +73,8 @@ MEALKIT_STRUCT(ProjectSettings) {
     MEALKIT_FIELD_FLAGS(std::string, created, {}, "Development started (YYYY-MM-DD)",
                         reflect::kFieldView | reflect::kFieldReadOnly);
     MEALKIT_VIEW_FIELD(u32, audioVoices, 32, "Sound voices mixed at once");
+    // Cook (game/Cook.h): WAVs are packed as Ogg Vorbis at this quality (1-10); 0 packs them unchanged. Not the browser cook (ADPCM)
+    MEALKIT_VIEW_FIELD(u32, shippedSoundQuality, 5, "Shipped sound: Ogg Vorbis quality 1-10 (0: keep WAV)");
     // Replays (game/InputRecord.h): keeps input recordings in the user folder replays/ per match (4 players 30 min about 2 MB). 0 keeps none
     MEALKIT_VIEW_FIELD(u32, keepReplays, 20, "Replays kept in the user folder (0: do not record)");
     // Bug report bundles (game/BugReport.h): F9 makes a zip of input recording/log/screenshot in the user folder bugreports/. Included in shipping builds too
