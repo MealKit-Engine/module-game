@@ -117,6 +117,7 @@ u64 hashSimFiles() {
     Hasher h;
     for (const char* kind : kSimFileFolders)
         for (const AssetFile& f : listAssetFiles(kind, nullptr)) {
+            if (f.asset.ends_with(".gitkeep")) continue; // keeps an empty kind folder in git: not content
             std::string text;
             readTextFile(f.path, text);
             text.erase(std::remove(text.begin(), text.end(), '\r'), text.end()); // same hash for CRLF and LF checkouts
