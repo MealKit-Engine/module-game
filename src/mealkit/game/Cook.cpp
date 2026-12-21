@@ -5,6 +5,7 @@
 #include "mealkit/asset/Cooked.h"
 #include "mealkit/render/Environment.h"
 #include "mealkit/render/SurfaceCook.h"
+#include "mealkit/render/SurfaceParams.h"
 #include "mealkit/render/TextureCache.h"
 #include "mealkit/core/Log.h"
 #include "mealkit/game/ProjectSettings.h"
@@ -632,6 +633,8 @@ bool cookGame(const std::string& outPack, bool web) {
     // Cook and pack
     PackWriter pack;
     u32 failed = 0;
+    // What the packed models give their surface shaders: texture paths are only known per material
+    std::map<std::string, std::vector<asset::SurfaceValue>> surfaceValues; // by shader name
     for (const std::string& p : reached) {
         const std::string packed = assetFilePath(p);
         const auto chunkIt = chunkOf.find(p);
@@ -644,7 +647,13 @@ bool cookGame(const std::string& outPack, bool web) {
                 ++failed;
                 continue;
             }
-            for (CookedEntry& e : cooked) pack.add(packed + e.suffix, e.bytes, e.compress, chunk);
+            for (CookedEntry& e : cooked) {
+                if (asset::CookedModel model; e.suffix == asset::kCookedModelSuffix && asset::readCookedModel(e.bytes, model, error))
+                    for (const asset::MaterialNotes& note : model.notes)
+                        if (!note.surface.empty())
+                            surfaceValues[note.surface].insert(surfaceValues[note.surface].end(), note.surfaceValues.begin(), note.surfaceValues.end());
+                pack.add(packed + e.suffix, e.bytes, e.compress, chunk);
+            }
             continue;
         }
         if (const auto it = webBytes.find(p); it != webBytes.end()) {
@@ -675,6 +684,29 @@ bool cookGame(const std::string& outPack, bool web) {
                 return false;
             }
             pack.add("assets/shaders/" + f + render::kCookedSurfaceSuffix, cooked);
+            // Its texture parameters: the file's defaults and what materials chose, compressed like model textures
+            std::string source;
+            std::vector<render::SurfaceParam> params;
+            readTextFile(shaders + "/" + f, source);
+            if (!render::parseSurfaceParams(source, f, params, error)) continue; // the compile above reported it
+            const std::vector<asset::SurfaceValue>& values = surfaceValues[f.substr(0, f.size() - std::string_view(".surface.hlsl").size())];
+            for (const render::SurfaceParam& p : params) {
+                if (!p.texture) continue;
+                std::set<std::string> paths;
+                if (!p.path.empty()) paths.insert(p.path);
+                for (const asset::SurfaceValue& v : values)
+                    if (v.name == p.name && !v.path.empty()) paths.insert(v.path);
+                for (const std::string& path : paths) {
+                    std::string image;
+                    asset::CompressedTexture texture;
+                    if (!readTextFile(projectDir + "/assets/" + path, image) ||
+                        !render::loadCompressedTexture(image.data(), image.size(), p.usage, texture, error)) {
+                        MEALKIT_WARN("Cook: assets/%s (texture of %s): %s", path.c_str(), f.c_str(), error.empty() ? "cannot read" : error.c_str());
+                        return false;
+                    }
+                    pack.add("assets/" + render::cookedTexturePath(path, p.usage), render::compressedTextureBytes(texture));
+                }
+            }
         }
     }
     for (const std::string& p : extra) {
