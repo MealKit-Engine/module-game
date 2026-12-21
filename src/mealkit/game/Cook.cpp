@@ -4,6 +4,7 @@
 
 #include "mealkit/asset/Cooked.h"
 #include "mealkit/render/Environment.h"
+#include "mealkit/render/SurfaceCook.h"
 #include "mealkit/render/TextureCache.h"
 #include "mealkit/core/Log.h"
 #include "mealkit/game/ProjectSettings.h"
@@ -662,6 +663,19 @@ bool cookGame(const std::string& outPack, bool web) {
         }
         const bool compressed = endsWith(p, ".png") || endsWith(p, ".jpg") || endsWith(p, ".jpeg") || endsWith(p, ".ogg");
         pack.add(packed, bytes, !compressed, chunk);
+    }
+    // Surface shaders: named inside models (mealkit_surface), so all of them ship, compiled. A broken one fails the cook
+    if (!web) {
+        const std::string shaders = projectDir + "/assets/shaders";
+        for (const std::string& f : listFiles(shaders)) {
+            if (!endsWith(f, ".surface.hlsl")) continue;
+            std::string cooked;
+            if (!render::cookSurfaceShader(shaders + "/" + f, cooked, error)) {
+                MEALKIT_WARN("Cook: assets/shaders/%s: %s", f.c_str(), error.c_str());
+                return false;
+            }
+            pack.add("assets/shaders/" + f + render::kCookedSurfaceSuffix, cooked);
+        }
     }
     for (const std::string& p : extra) {
         std::string bytes;
