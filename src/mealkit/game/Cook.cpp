@@ -8,6 +8,7 @@
 #include "mealkit/render/SurfaceParams.h"
 #include "mealkit/render/TextureCache.h"
 #include "mealkit/core/Log.h"
+#include "mealkit/game/GameData.h"
 #include "mealkit/game/ProjectSettings.h"
 #include "mealkit/platform/Image.h"
 #include "mealkit/platform/Pack.h"
@@ -509,8 +510,14 @@ bool cookGame(const std::string& outPack, bool web) {
         if (!folder && from) MEALKIT_WARN("Cook: %s names %s, which is not under assets/", from, p.c_str());
         return folder;
     };
+    // Files only a source module's code knows: nothing here can tell which are used. Its module.txt goes along, so the shipped game finds the
+    // same folders for its content hash
+    const std::vector<std::string> moduleFolders = moduleKindFolders();
+    const auto ofModule = [&](const std::string& p) {
+        return std::any_of(moduleFolders.begin(), moduleFolders.end(), [&](const std::string& m) { return startsWith(p, m + "/") || startsWith(p, "modules/" + m + "/" + m + "/"); });
+    };
     for (const std::string& f : all)
-        if (alwaysPacked(f)) reach(f, nullptr);
+        if (alwaysPacked(f) || ofModule(f)) reach(f, nullptr);
     reach(project.settings.scene, "the start scene");
     std::vector<std::string> listed;
     words(project.settings.scenes, listed);
@@ -519,6 +526,7 @@ bool cookGame(const std::string& outPack, bool web) {
     for (const std::string& w : entries(project.settings.packInclude)) reach(startsWith(w, "assets/") ? w.substr(7) : w, "packInclude");
     // packFolders files (paths relative to the project); assets their text names are reached like any other reference
     std::set<std::string> extra;
+    for (const std::string& m : moduleFolders) extra.insert("modules/" + m + "/module.txt");
     for (const std::string& folder : entries(project.settings.packFolders)) {
         if (!packableFolder(folder) || !directoryExists(projectDir + "/" + folder)) {
             MEALKIT_WARN("Cook: packFolders names %s, which is not a project folder outside assets/, build/ and export/", folder.c_str());

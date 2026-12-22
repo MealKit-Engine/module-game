@@ -75,7 +75,13 @@ bool loadMatchData(const GameTypes& types, const MatchDataOptions& options, asse
 
 // Kind folders whose files the simulation reads as text (source modules parse them, e.g. dialogue): every file in them is in the content hash
 inline constexpr const char* kSimFileFolders[] = {"dialogue"};
-// Hash of the files in kSimFileFolders (project and source modules, sorted paths, line endings ignored) and of assets/game.compose
+// Folders under assets/ with files of a kind the engine knows (docs/CODING_MODEL.md "Project folder layout")
+inline constexpr const char* kKindFolders[] = {"scenes", "prefabs", "models", "textures", "sounds", "effects", "ui", "fonts", "tables", "animation",
+                                               "cutscenes", "dialogue", "strings", "lut", "probes", "shaders", "terrain", "scripts"};
+// Folders under assets/ with files only an installed source module knows: assets/<module>/, e.g. hfsm (docs/MODULES.md "Files of a module's
+// own kind"). Nothing here can tell what they are for, so they are always packed and always in the content hash. Sorted by name.
+std::vector<std::string> moduleKindFolders();
+// Hash of the files in kSimFileFolders and moduleKindFolders (project and source modules, sorted paths, line endings ignored) and of assets/game.compose
 u64 hashSimFiles();
 
 // Hash compared on connect: scene (parts affecting game results) + model files + tuning values

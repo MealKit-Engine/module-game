@@ -10,6 +10,7 @@
 #include "mealkit/core/Log.h"
 #include "mealkit/core/Memory.h"
 #include "mealkit/core/Random.h"
+#include "mealkit/game/GameData.h"
 #include "mealkit/game/Gym.h"
 #include "mealkit/game/InputRecord.h"
 #include "mealkit/game/ModPack.h"
@@ -108,6 +109,30 @@ TEST_CASE(game, scenario) {
     TEST_CHECK(game::loadScenario(path, sc, error) && sc.checks.size() == 2 && sc.checks[0].tick == 1 &&
                sc.checks[0].path == "phase" && sc.checks[0].expected == "Playing" && sc.checks[1].path == "height");
     removeFile(path);
+}
+
+// Files of a kind only a source module knows (assets/<module>/) are in the content hash; a module named like an engine kind folder
+// doesn't pull that whole folder in
+TEST_CASE(game, module_kind_files_hashed) {
+    const std::string dir = executableDirectory() + "/test_module_kinds", before = projectRoot();
+    const auto put = [&](const std::string& rel, const std::string& text) {
+        createDirectories(dir + "/" + rel.substr(0, rel.find_last_of('/')));
+        writeTextFile(dir + "/" + rel, text);
+    };
+    put("modules/chart/module.txt", "name chart\n");
+    put("modules/effects/module.txt", "name effects\n");
+    put("assets/chart/boss.chart", "state a\n");
+    put("assets/effects/hit.fx", "x\n");
+    setProjectRoot(dir);
+    TEST_CHECK(game::moduleKindFolders() == std::vector<std::string>{"chart"});
+    const u64 first = game::hashSimFiles();
+    put("assets/effects/hit.fx", "y\n");
+    TEST_CHECK(game::hashSimFiles() == first);
+    put("assets/chart/boss.chart", "state a\r\n");
+    TEST_CHECK(game::hashSimFiles() == first);
+    put("assets/chart/boss.chart", "state b\n");
+    TEST_CHECK(game::hashSimFiles() != first);
+    setProjectRoot(before);
 }
 
 #if MEALKIT_TEST_FRONT // mod packs (ModPack.cpp) are front end sources
