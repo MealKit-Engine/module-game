@@ -334,6 +334,22 @@ TEST_CASE(game, publish_mod_options) {
     TEST_CHECK(game::runPublishMod({"no-such-file.pak", 0, "", "", false}) == 1);
 }
 
+// Only --vsync decides whether --benchmark may turn vsync off: --size and --fps leave that to the benchmark
+TEST_CASE(game, vsync_given_option) {
+    const auto parse = [](std::vector<const char*> args) {
+        args.insert(args.begin(), "game");
+        game::MatchOptions o;
+        game::WindowOptions w;
+        TEST_CHECK(game::parseGameArgs(static_cast<int>(args.size()), const_cast<char**>(args.data()), o, &w));
+        return w;
+    };
+    const game::WindowOptions sized = parse({"--benchmark", "8", "--size", "640", "360", "--fps", "60"});
+    TEST_CHECK(sized.windowGiven && !sized.vsyncGiven && sized.benchmarkSeconds == 8.0);
+    const game::WindowOptions on = parse({"--benchmark", "8", "--vsync", "1"});
+    TEST_CHECK(on.windowGiven && on.vsyncGiven && on.vsync);
+    TEST_CHECK(!parse({"--vsync", "0"}).vsync);
+}
+
 // --make-mod with cooked models (mealkit_modcook writes the siblings): the siblings go into the pack, the glTF/HDR sources stay out, a missing or stale
 // sibling is refused with the tool's name, and a model counts as read by the simulation (its collision is in the content hash)
 TEST_CASE(game, make_mod_cooked_models) {

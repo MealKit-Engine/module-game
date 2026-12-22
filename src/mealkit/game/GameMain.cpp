@@ -388,7 +388,7 @@ int runGame(int argc, char** argv, const GameMainSpec& spec) {
         }
         win.bot = true;
         win.mute = true;
-        if (!win.windowGiven) win.vsync = false;
+        if (!win.vsyncGiven) win.vsync = false;
         if (opt.seed == 0) opt.seed = 1;
     }
     return runGame(std::move(opt), win, spec);

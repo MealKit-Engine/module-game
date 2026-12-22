@@ -174,7 +174,7 @@ bool parseGameArgs(int argc, char** argv, MatchOptions& o, WindowOptions* window
         else if (a == "--net-loss" && next(v)) o.netLossPercent = static_cast<f32>(std::atof(v));
         // ---- Window
         else if (a == "--headless") continue; // the shipping exe's main already split it off
-        else if (a == "--vsync" && next(v)) w.vsync = std::atoi(v) != 0, w.windowGiven = true;
+        else if (a == "--vsync" && next(v)) w.vsync = std::atoi(v) != 0, w.vsyncGiven = w.windowGiven = true;
         else if (a == "--render-scale" && next(v)) w.renderScale = static_cast<f32>(std::atof(v));
         else if (a == "--quality" && next(v)) w.quality = std::clamp(std::atoi(v), 0, 2);
         else if (a == "--fps" && next(v)) w.fpsCap = std::atof(v), w.windowGiven = true;
