@@ -3,6 +3,7 @@
 #include "mealkit/core/Log.h"
 #include "mealkit/platform/Image.h"
 #include "mealkit/platform/Paths.h"
+#include "mealkit/render/Sprites.h"
 
 namespace mealkit::game {
 
@@ -11,6 +12,7 @@ constexpr u32 kMaxRampWidth = 1024; // only the first row of the ramp is used. L
 } // namespace
 
 bool applyRenderStyle(const ProjectSettings& settings, render::Renderer& renderer, RenderStyleState& state) {
+    render::setCompressedSprites(settings.compressedSprites);
     renderer.setTaa(settings.taa, settings.taaFeedback);
     renderer.setProbeGi(settings.probeGi, {settings.probeGiCenterX, settings.probeGiCenterY, settings.probeGiCenterZ}, {settings.probeGiHalfX, settings.probeGiHalfY, settings.probeGiHalfZ},
                         settings.probeGiPerFrame, settings.probeGiIntensity);

@@ -4,6 +4,7 @@
 
 #include "mealkit/asset/Cooked.h"
 #include "mealkit/render/Environment.h"
+#include "mealkit/render/Sprites.h"
 #include "mealkit/render/SurfaceCook.h"
 #include "mealkit/render/SurfaceParams.h"
 #include "mealkit/render/TextureCache.h"
@@ -543,6 +544,7 @@ bool cookGame(const std::string& outPack, bool web) {
         words(text, refs);
         for (const std::string& r : refs) reach(r, nullptr);
     }
+    std::set<std::string> uiImages; // named by a .ui file: stay PNGs, the UI unpacks its images anyway
     while (!queue.empty()) {
         const std::string p = queue.front();
         queue.pop_front();
@@ -551,6 +553,7 @@ bool cookGame(const std::string& outPack, bool web) {
         if (!readTextFile(projectDir + "/" + assetFilePath(p), text)) continue;
         std::vector<std::string> refs;
         words(text, refs);
+        if (endsWith(p, ".ui")) uiImages.insert(refs.begin(), refs.end());
         for (const std::string& r : refs) reach(r, nullptr);
     }
 
@@ -581,6 +584,33 @@ bool cookGame(const std::string& outPack, bool web) {
             oggBytes[jobs[i]] = std::move(results[i]);
         }
         MEALKIT_INFO("Cook: %zu of %zu WAV files as Ogg Vorbis q%u, %.1f MB -> %.1f MB", made, jobs.size(), quality,
+                     static_cast<double>(before) / (1024.0 * 1024.0), static_cast<double>(after) / (1024.0 * 1024.0));
+    }
+    // Desktop cook: compressedSprites PNGs as BC7 under the same path (render::SpriteTextures goes by content). Not for browsers, which
+    // download the pack and may lack BC7
+    std::map<std::string, std::string> spriteBytes;
+    if (render::setCompressedSprites(project.settings.compressedSprites); !web && !project.settings.compressedSprites.empty()) {
+        std::vector<std::string> jobs;
+        for (const std::string& p : reached)
+            if (endsWith(p, ".png") && render::isCompressedSprite(p) && !uiImages.count(p)) jobs.push_back(p);
+        std::vector<std::string> results(jobs.size()), errors(jobs.size());
+        std::vector<char> done(jobs.size(), 0);
+        std::vector<u64> sizes(jobs.size(), 0);
+        parallelFor(jobs.size(), [&](size_t i) {
+            std::string png;
+            if (!readTextFile(projectDir + "/" + assetFilePath(jobs[i]), png)) return; // the pack loop reports it
+            sizes[i] = png.size();
+            done[i] = render::compressedSpriteBytes(png, results[i], errors[i]);
+        });
+        u64 before = 0, after = 0;
+        for (size_t i = 0; i < jobs.size(); ++i) {
+            if (!errors[i].empty()) MEALKIT_WARN("Cook: %s %s (packed as PNG)", jobs[i].c_str(), errors[i].c_str());
+            if (!done[i]) continue;
+            before += sizes[i];
+            after += results[i].size();
+            spriteBytes[jobs[i]] = std::move(results[i]);
+        }
+        MEALKIT_INFO("Cook: %zu of %zu sprite images as BC7, %.1f MB of PNG -> %.1f MB before packing", spriteBytes.size(), jobs.size(),
                      static_cast<double>(before) / (1024.0 * 1024.0), static_cast<double>(after) / (1024.0 * 1024.0));
     }
     if (web) {
@@ -670,6 +700,11 @@ bool cookGame(const std::string& outPack, bool web) {
         }
         if (const auto it = oggBytes.find(p); it != oggBytes.end()) {
             pack.add(packed, it->second, false, chunk);
+            continue;
+        }
+        if (const auto it = spriteBytes.find(p); it != spriteBytes.end()) {
+            pack.add(packed, it->second, true, chunk);
+            spriteBytes.erase(it); // the pack holds a copy, and there can be gigabytes
             continue;
         }
         std::string bytes;

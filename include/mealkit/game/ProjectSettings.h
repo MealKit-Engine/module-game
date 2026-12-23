@@ -52,6 +52,10 @@ MEALKIT_STRUCT(ProjectSettings) {
     MEALKIT_VIEW_FIELD(std::string, scenes, {}, "Other scenes to ship (under assets, separated by spaces)");
     MEALKIT_VIEW_FIELD(std::string, packInclude, {}, "Always put in the pack (files or folders under assets, separated by spaces)");
     MEALKIT_VIEW_FIELD(std::string, packFolders, {}, "Project folders outside assets to pack as they are (separated by spaces)");
+    // Sprite images under these are BC7 compressed, a quarter of the memory (render/Sprites.h setCompressedSprites). Not for pictures the UI
+    // shows: it unpacks them into its atlas, so they save no memory there and lose a little quality. The cook leaves those a .ui file names
+    // as PNGs, but can't see paths made in code
+    MEALKIT_VIEW_FIELD(std::string, compressedSprites, {}, "Compressed sprite images: PNG folders or files under assets drawn only as sprites (separated by spaces)");
     // Browser cook (--cook-web): PNGs under these get half the pixels per side; sprites still report the original size (render/Sprites.h)
     MEALKIT_VIEW_FIELD(std::string, webHalfTextures, {}, "Browser build: PNG folders or files under assets packed at half size (separated by spaces)");
     // Browser cook: asset folders whose files go in chunk files downloaded after the game starts (game/Cook.h, platform/Pack.h)
