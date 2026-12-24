@@ -62,6 +62,7 @@ void MatchService::resetSessions() {
 #endif
     m_local.reset();
     m_active.setTarget(m_local);
+    m_direct = false;
 }
 
 void MatchService::setCrossplay(bool allowed) {
@@ -125,7 +126,8 @@ bool MatchService::hostDirect(u16 port, u32 maxPlayers) {
     m_maxPlayers = maxPlayers ? maxPlayers : m_config.defaultMaxPlayers;
     if (!m_net.host(m_port, m_maxPlayers, m_config.inputDelay, m_config.loopbackOnly))
         return fail("Could not host on port " + std::to_string(m_port) + " (is another game using it?)");
-    if (m_config.announceRooms) m_announcer.open(!m_config.loopbackOnly); // with --local, same PC only
+    m_direct = true;
+    m_loopback = m_config.loopbackOnly;
     return true;
 }
 
@@ -156,6 +158,8 @@ bool MatchService::join(const std::string& address) {
     net::cleanup();
     if (!resolved) return fail("Could not find the address '" + address + "'");
     if (!m_net.join(to)) return fail("Could not open a UDP socket");
+    m_direct = true;
+    m_loopback = m_config.loopbackOnly || to.ip == net::kLoopbackIp; // the socket is open to this PC only
     return true;
 }
 
@@ -349,22 +353,27 @@ void MatchService::update(f64 now) {
     if (m_online && online && online->isLobbyOwner() && !m_net.isHost() && m_net.hostAddress().userId)
         online->setLobbyOwner(m_net.hostAddress().userId);
 
-    // LAN room announcements: during the lobby of a room opened by IP
+    // LAN room announcements: during the lobby of a room opened by IP, from whoever is its host now
+    if (m_direct && m_config.announceRooms && !m_announcer.isOpen() && m_net.isHost() && m_net.state() == session::SessionState::Lobby && now >= m_announceRetry) {
+        if (!m_announcer.open(!m_loopback)) m_announceRetry = now + 5.0; // with --local, same PC only
+    }
     if (m_announcer.isOpen()) {
         if (m_net.isHost() && m_net.state() == session::SessionState::Lobby) {
             net::RoomAnnouncement room;
             room.game = m_config.gameName;
             const std::vector<session::LobbyMember>& members = m_net.lobbyMembers();
-            room.hostName = members.empty() ? std::string() : members.front().name;
+            for (const session::LobbyMember& member : members)
+                if (member.host) room.hostName = member.name;
             room.simVersion = config().build.simVersion ? config().build.simVersion : session::buildId();
             room.version = config().build.gameVersion;
             room.group = session::determinismGroup();
             room.platform = session::platformName();
             room.crossplay = m_net.crossplay();
             room.contentHash = m_config.contentHash;
-            room.port = m_port;
+            room.port = m_net.localPort();
             room.players = static_cast<u8>(m_net.lobbyPlayerCount());
-            room.maxPlayers = static_cast<u8>(m_maxPlayers);
+            room.maxPlayers = static_cast<u8>(m_net.maxPlayers());
+            room.tag = m_roomTag;
             m_announcer.update(now, room);
         } else if (m_net.state() != session::SessionState::Running) {
             m_announcer.close();
@@ -382,6 +391,7 @@ void MatchService::update(f64 now) {
             e.players = r.players;
             e.maxPlayers = r.maxPlayers;
             e.version = r.version;
+            e.tag = r.tag;
             e.sameBuild = r.simVersion == (m_config.build.simVersion ? m_config.build.simVersion : session::buildId()) &&
                           r.group == session::determinismGroup();
             e.compatible = e.sameBuild && r.contentHash == m_config.contentHash;

@@ -13,6 +13,7 @@
 #include "mealkit/game/GameData.h"
 #include "mealkit/game/Gym.h"
 #include "mealkit/game/InputRecord.h"
+#include "mealkit/game/MatchService.h"
 #include "mealkit/game/ModPack.h"
 #include "mealkit/platform/Pack.h"
 #include "mealkit/game/Scenario.h"
@@ -138,6 +139,49 @@ TEST_CASE(game, module_kind_files_hashed) {
 #if MEALKIT_TEST_FRONT // mod packs (ModPack.cpp) are front end sources
 // --make-mod: a folder of assets/... becomes a mod pack with its manifest; anything outside assets/ and models (which need the cook step) are
 // refused; the files the simulation reads are named
+#if MEALKIT_HAS_NET
+// A LAN room carries the game's own tag, and is announced by whoever is its host after it was passed on (UDP loopback)
+TEST_CASE(game, lan_room_tag_and_host) {
+    constexpr u16 kPort = 27961;
+    game::MatchService host, guest, looking;
+    game::MatchServiceConfig config;
+    config.gameName = "mealkit_tests lan_room_tag_and_host";
+    config.loopbackOnly = true;
+    for (game::MatchService* m : {&host, &guest, &looking}) m->init(config);
+    const auto pump = [&](auto&& done) {
+        const f64 until = nowSeconds() + 8.0;
+        while (nowSeconds() < until && !done()) {
+            for (game::MatchService* m : {&host, &guest, &looking}) m->update(nowSeconds());
+            sleepSeconds(0.001);
+        }
+        return done();
+    };
+    host.session().setLocalName("Host");
+    guest.session().setLocalName("Guest");
+    host.network().setLocalName("Host");
+    guest.network().setLocalName("Guest");
+    host.setRoomTag("versus");
+    guest.setRoomTag("versus");
+    looking.setBrowsing(true);
+    TEST_CHECK(host.hostDirect(kPort, 2));
+    TEST_CHECK(pump([&] { return looking.rooms().size() == 1; }));
+    TEST_CHECK(looking.rooms()[0].tag == "versus" && looking.rooms()[0].hostName == "Host" && looking.rooms()[0].players == 1 && looking.rooms()[0].maxPlayers == 2);
+    const std::string before = looking.rooms()[0].address;
+    TEST_CHECK(guest.join("127.0.0.1:" + std::to_string(kPort)));
+    TEST_CHECK(pump([&] { return guest.phase() == game::MatchPhase::Lobby && looking.rooms().size() == 1 && looking.rooms()[0].players == 2; }));
+    TEST_CHECK(host.session().passHost(1));
+    // The list may hold the old address until it times out: the new host's room has another one
+    const auto passed = [&] {
+        return std::any_of(looking.rooms().begin(), looking.rooms().end(), [&](const game::RoomEntry& r) { return r.hostName == "Guest" && r.tag == "versus" && r.address != before && r.players == 2; });
+    };
+    TEST_CHECK(pump([&] { return guest.isHost() && !host.isHost() && passed(); }));
+    TEST_CHECK(pump([&] { return looking.rooms().size() == 1 && passed(); })); // the old one is gone
+    guest.leave();
+    host.leave();
+    looking.setBrowsing(false);
+}
+#endif
+
 TEST_CASE(game, make_mod) {
     const std::string dir = executableDirectory() + "/test_make_mod";
     const auto put = [&](const std::string& rel, const std::string& text) {
