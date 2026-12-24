@@ -81,6 +81,8 @@ void printGameUsage(const char* name, bool headless) {
                 "  --perf-title           show performance numbers in the window title (dev builds always do)\n"
                 "  --frames <n>           draw n frames and exit (screens outside a match, e.g. the title)\n"
                 "  --ui-press <f:node,..> press the UI widget named node at frame f (screen flow tests)\n"
+                "  --play-input <f:do,..> at frame f do `x y` (move the pointer there, on a 1920 x 1080 screen), `click`, or press a key:\n"
+                "                         Space, Enter, Escape, Left, Right, Up, Down or one character (a run without a person)\n"
                 "  --system-info          print CPU/GPU capabilities and exit (exit code 2 if below minimum spec)\n"
                 "  --no-focus             show the window without taking focus, behind other windows (captures, benchmarks)\n"
                 "  --no-mods              don't load the packs in the user's mods folder\n"
@@ -190,7 +192,8 @@ bool parseGameArgs(int argc, char** argv, MatchOptions& o, WindowOptions* window
             w.capturePath = argv[++i];
             if (i + 1 < argc && argv[i + 1][0] != '-') w.captureTick = u32Of(argv[++i]);
         } else if (a == "--frames" && next(v)) w.frames = u32Of(v);
-        else if (a == "--ui-press" && next(v)) { // "frame:node,frame:node"
+        else if ((a == "--ui-press" || a == "--play-input") && next(v)) { // "frame:node,frame:node"
+            auto& entries = a == "--ui-press" ? w.uiPresses : w.playInput;
             const std::string list = v;
             size_t at = 0;
             while (at < list.size()) {
@@ -199,7 +202,7 @@ bool parseGameArgs(int argc, char** argv, MatchOptions& o, WindowOptions* window
                 const std::string item = list.substr(at, end - at);
                 const size_t colon = item.find(':');
                 if (colon != std::string::npos)
-                    w.uiPresses.emplace_back(u32Of(item.substr(0, colon).c_str()), item.substr(colon + 1));
+                    entries.emplace_back(u32Of(item.substr(0, colon).c_str()), item.substr(colon + 1));
                 at = end + 1;
             }
         }

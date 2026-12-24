@@ -66,6 +66,7 @@
 #endif
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -143,6 +144,25 @@ bool writeBenchmark(const Benchmark& bench, const ProjectSettings& project, cons
     }
     MEALKIT_INFO("Benchmark report: %s", path.c_str());
     return true;
+}
+
+// --play-input: puts this frame's scripted entries into the input as if the devices had sent them. A press lasts three frames
+void playInput(Window& window, const std::vector<std::pair<u32, std::string>>& script, u32 frame) {
+    static const std::pair<const char*, u8> kNames[] = {{"Space", key::Space}, {"Enter", key::Enter}, {"Escape", key::Escape},
+                                                        {"Left", key::Left},   {"Right", key::Right}, {"Up", key::Up},       {"Down", key::Down}};
+    Input& input = window.input();
+    for (const auto& [at, what] : script) {
+        const bool down = at == frame;
+        if (!down && at + 3 != frame) continue;
+        f32 x = 0.0f, y = 0.0f;
+        const auto named = std::find_if(std::begin(kNames), std::end(kNames), [&](const auto& n) { return what == n.first; });
+        if (what == "click") input.setMouse(MouseButton::Left, down);
+        else if (named != std::end(kNames)) input.setKey(named->second, down);
+        else if (what.size() == 1) input.setKey(static_cast<u8>(std::toupper(static_cast<unsigned char>(what[0]))), down);
+        else if (std::sscanf(what.c_str(), "%f %f", &x, &y) == 2) {
+            if (down) input.setMousePosition(x * static_cast<f32>(window.width()) / 1920.0f, y * static_cast<f32>(window.height()) / 1080.0f);
+        } else if (down) MEALKIT_WARN("--play-input: '%s' at frame %u is not a position, click or a key", what.c_str(), at);
+    }
 }
 
 // When --exit-tick is reached: writes the lines read by automated tests (FINAL, SHADOW, REWIND) and returns the exit code
@@ -511,6 +531,9 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
     // User folder (saves/settings/rebound keys): not used by automated runs (--exit-tick) and join windows
     const bool playerFiles = !automated && run.playerFiles;
     const std::string userFolderPath = playerFiles ? userFolder(project.settings) : std::string();
+#if MEALKIT_HAS_NET
+    matches.network().setInstallId(installId(userFolderPath));
+#endif
     // Replays (game/InputRecord.h): each match writes to replays/current.rec in the user folder and keeps it when the match ends.
     // With --record-inputs, only to that one file; nothing is written while watching a replay
     const bool watching = !opt.replayInputsPath.empty();
@@ -796,6 +819,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
     const std::string bugShot = bugFolder + "/" + kBugReportFolder + "/screenshot.png";
 
     while (window.pumpMessages()) {
+        if (!win.playInput.empty()) playInput(window, win.playInput, frameCount);
         const f64 now = nowSeconds();
         const f64 dt = std::min(now - lastTime, 0.25);
         lastTime = now;

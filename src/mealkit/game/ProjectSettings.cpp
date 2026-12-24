@@ -5,7 +5,10 @@
 #include "mealkit/platform/Paths.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <random>
 
 namespace mealkit::game {
 namespace {
@@ -146,6 +149,21 @@ session::AutoDelay autoDelayOf(const ProjectSettings& s, f32 tickMs) {
 
 std::string userFolder(const ProjectSettings& settings) {
     return userDataDirectory() + "/" + (settings.name.empty() ? std::string("MealKitGame") : settings.name);
+}
+
+u64 installId(const std::string& userFolder) {
+    if (userFolder.empty()) return 0;
+    const std::string file = userFolder + "/install.id";
+    std::string text;
+    if (readTextFile(file, text))
+        if (const u64 id = std::strtoull(text.c_str(), nullptr, 16)) return id;
+    std::random_device device;
+    u64 id = 0;
+    while (id == 0) id = static_cast<u64>(device()) << 32 | device();
+    char line[24];
+    std::snprintf(line, sizeof(line), "%016llx\n", static_cast<unsigned long long>(id));
+    if (!createDirectories(userFolder) || !writeTextFile(file, line)) MEALKIT_WARN("Cannot write %s", file.c_str());
+    return id;
 }
 
 } // namespace mealkit::game
