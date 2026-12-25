@@ -61,7 +61,7 @@
 namespace mealkit::game {
 void eventFileNames(std::string_view text, std::vector<std::string>& out); // the cook step's own (src/mealkit/game/Cook.h)
 void addVoiceFiles(const std::vector<std::string>& all, const std::vector<std::string>& languages, std::vector<std::string>& refs);
-std::vector<std::string> missingClips(std::string_view text, const std::vector<std::string>& all);
+std::vector<std::string> missingClips(std::string_view text, const std::vector<std::string>& all, const std::vector<std::string>& languages = {});
 }
 #endif
 
@@ -173,6 +173,8 @@ TEST_CASE(game, cook_voices) {
                                              "event hall\r\nclips sounds/a.wav sounds/big hall.wav\r\nclip one sounds/big hall.wav\n"
                                              "event last\ngrass.clips voices/guard/none.wav", all);
     TEST_CHECK(missing == Names({"event hall: hall.wav", "event hall: sounds/big hall.wav", "event last: voices/guard/none.wav"}));
+    const char* other = "event other\nclips voices/guard/other.wav voices/guard/hurt.wav\n"; // other.wav is only Korean
+    TEST_CHECK(game::missingClips(other, all, {"en"}) == Names({"event other: voices/guard/other.wav"}) && game::missingClips(other, all, {"en", "ko"}).empty());
 }
 #endif
 

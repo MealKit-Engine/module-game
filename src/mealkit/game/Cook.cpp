@@ -86,11 +86,12 @@ void addVoiceFiles(const std::vector<std::string>& all, const std::vector<std::s
             refs.push_back(f);
 }
 
-std::vector<std::string> missingClips(std::string_view text, const std::vector<std::string>& all) {
+std::vector<std::string> missingClips(std::string_view text, const std::vector<std::string>& all, const std::vector<std::string>& languages) {
     std::set<std::string> known(all.begin(), all.end());
     std::string_view language, name;
     for (const std::string& f : all)
-        if (voiceFile(f, language, name)) known.insert(std::string(kVoices) + std::string(name));
+        if (voiceFile(f, language, name) && (languages.empty() || std::find(languages.begin(), languages.end(), language) != languages.end()))
+            known.insert(std::string(kVoices) + std::string(name));
     const auto soundFile = [](std::string_view s) {
         for (const std::string_view ext : {".wav", ".ogg", ".flac", ".mp3"})
             if (s.size() >= ext.size() && s.substr(s.size() - ext.size()) == ext) return true;
@@ -660,8 +661,8 @@ bool cookGame(const std::string& outPack, bool web) {
         words(text, refs);
         if (endsWith(p, ".events")) {
             eventFileNames(text, refs);
-            for (const std::string& missing : missingClips(text, all))
-                MEALKIT_WARN("Cook: %s, %s is not under assets/ (a file name with a space needs a line of its own: clip <id> <file>)", p.c_str(), missing.c_str());
+            for (const std::string& missing : missingClips(text, all, voiceLanguages))
+                MEALKIT_WARN("Cook: %s, %s is not under assets/, or in none of the languages of voiceLanguages (a file name with a space needs a line of its own: clip <id> <file>)", p.c_str(), missing.c_str());
         }
         addVoiceFiles(all, voiceLanguages, refs);
         if (endsWith(p, ".ui")) uiImages.insert(refs.begin(), refs.end());

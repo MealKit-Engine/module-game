@@ -48,7 +48,7 @@ void eventFileNames(std::string_view text, std::vector<std::string>& out);
 void addVoiceFiles(const std::vector<std::string>& all, const std::vector<std::string>& languages, std::vector<std::string>& refs);
 
 // Sound files a sound event file names that aren't there, as "event step: sounds/a.wav". A name with a space on a line of several clips shows
-// up here too: it is two names there
-std::vector<std::string> missingClips(std::string_view text, const std::vector<std::string>& all);
+// up here too: it is two names there. languages: as for addVoiceFiles, a voice only in another one is silent in the shipped game
+std::vector<std::string> missingClips(std::string_view text, const std::vector<std::string>& all, const std::vector<std::string>& languages = {});
 
 } // namespace mealkit::game
