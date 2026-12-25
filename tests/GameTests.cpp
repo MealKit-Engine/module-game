@@ -191,6 +191,7 @@ TEST_CASE(game, cook_voices) {
     TEST_CHECK(missing == Names({"event hall: hall.wav", "event hall: sounds/big hall.wav", "event last: voices/guard/none.wav"}));
     const char* other = "event other\nclips voices/guard/other.wav voices/guard/hurt.wav\n"; // other.wav is only Korean
     TEST_CHECK(game::missingClips(other, all, {"en"}) == Names({"event other: voices/guard/other.wav"}) && game::missingClips(other, all, {"en", "ko"}).empty());
+    TEST_CHECK(game::missingClips("event wind\nsynth base wind\nbase.tone 400\ncurve storm base.tone 0:250 1:900\nsynth a ui\na.shape sine\n", all).empty()); // no files to miss
 }
 
 // Which codec a clip gets: the event's `compress`, its preset's, else the platform's
