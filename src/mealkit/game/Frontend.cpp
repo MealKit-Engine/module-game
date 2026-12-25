@@ -4,6 +4,7 @@
 #include "mealkit/audio/Audio.h"
 #endif
 #include "mealkit/asset/ModelCache.h"
+#include "mealkit/game/Cook.h"
 #include "mealkit/feedback/Feedback.h"
 #include "mealkit/platform/Paths.h"
 #include "mealkit/scene/Scene.h"
@@ -18,6 +19,20 @@ std::string subtitleText(const loc::Strings& strings, const Subtitle& subtitle) 
         if (const std::string name = "speaker." + subtitle.speaker; !subtitle.speaker.empty() && strings.has(name))
             return strings.get(name) + ": " + strings.get(subtitle.key);
     return strings.get(subtitle.key);
+}
+
+// The cook step's encoders for audio/encode (audio 0.1.13 on), so MkAudio can play a clip as it is shipped. Development builds only
+template <class Audio>
+void giveEncoder() {
+#if MEALKIT_ASSET_IMPORT
+    if constexpr (requires { Audio::setClipEncoder(nullptr); })
+        Audio::setClipEncoder([](const std::string& wav, const std::string& codec, std::string& out, std::string& error) {
+            SoundCodec parsed;
+            if (parseSoundCodec(codec, parsed)) return encodeSound(wav, parsed, out, error);
+            error = "codec is none, vorbis 1-10, opus 16-256 or adpcm";
+            return false;
+        });
+#endif
 }
 
 } // namespace
@@ -46,6 +61,9 @@ void setSceneSounds(audio::Engine&, const scene::Scene&, asset::ModelCache&) {}
 
 void Frontend::init(const FrontendConfig& config) {
     m_config = config;
+#if MEALKIT_HAS_AUDIO
+    giveEncoder<audio::Engine>();
+#endif
     m_actions.setUserFile(config.bindingsUserFile);
     m_actions.load();
     m_strings.load(config.language.empty() ? config.projectLanguage : config.language, config.projectLanguage);

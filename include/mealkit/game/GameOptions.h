@@ -99,6 +99,7 @@ struct WindowOptions {
     bool listModdable = false; // --list-moddable: the game's files a mod can replace, then exit
     std::string cookPath; // --cook: write the shipping pack and exit (game/Cook.h)
     bool cookWeb = false; // --cook-web: cook for the browser (smaller audio and textures, game/Cook.h)
+    bool cookAndroid = false; // --cook-android: the project's sound codec for phones (soundCodecAndroid)
     std::string packPath; // --pack: mount this pack instead of the *.pak next to the exe (play the cooked game in a dev build)
 };
 

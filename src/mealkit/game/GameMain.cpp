@@ -391,7 +391,7 @@ int runGame(int argc, char** argv, const GameMainSpec& spec) {
     if (!win.makeModFolder.empty()) return runMakeMod(win.makeModFolder, win.makeModOut);
     if (!win.newModName.empty()) return runNewMod(win.newModName);
     if (!win.publishMod.empty()) return runPublishMod({win.publishMod, win.workshopId, win.workshopPreview, win.workshopNote, win.workshopPublic});
-    if (!win.cookPath.empty()) return cookGame(win.cookPath, win.cookWeb) ? 0 : 1;
+    if (!win.cookPath.empty()) return cookGame(win.cookPath, win.cookWeb ? CookTarget::Web : win.cookAndroid ? CookTarget::Android : CookTarget::Desktop) ? 0 : 1;
     if (std::string error; win.packPath.empty() && !downloadGamePack(spec.module->name, error))
         MEALKIT_FATAL("Cannot download the game data: %s", error.c_str()); // browser only
     // An extraction wants the game's own version of a file. Automated runs (tests, captures, benchmarks) don't log into Steam for the Workshop

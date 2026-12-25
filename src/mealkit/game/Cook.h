@@ -1,5 +1,8 @@
 #pragma once
 
+#include "mealkit/core/Types.h"
+
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -20,13 +23,15 @@
 //
 // Voices: a clip "voices/a.wav" brings voices/<language>/a.wav of every language, or of the project's `voiceLanguages`.
 //
-// Sound (desktop cook): plain PCM/float WAVs are packed as Ogg Vorbis at the project's `shippedSoundQuality` (same path; the decoder
-// goes by content). A WAV that wouldn't get smaller, or isn't plain PCM/float, goes in as it is.
+// Sound: plain PCM/float WAVs are packed as Ogg Vorbis at the project's `shippedSoundQuality`, for the browser as IMA ADPCM (same path; the decoder
+// goes by content). `soundCodecDesktop`, `soundCodecAndroid` and `soundCodecWeb` choose another codec, and `compress` lines in sounds.events one
+// per event (clipCodecs). A WAV that wouldn't get smaller, or isn't plain PCM/float, goes in as it is. Opus needs a game that links
+// mealkit_audio_opus. Phones get the desktop's pack unless the project has soundCodecAndroid (--cook-android).
 //
 // Sprites (desktop cook): PNGs under the project's `compressedSprites` are packed as BC7 with their mips (same path; render/Sprites.h
 // SpriteTextures goes by content), except small ones and those a .ui file names. They come from build/cache/textures when made before.
 //
-// web (--cook-web, the browser export): the pack is downloaded before the game starts, so it's cooked smaller. Plain PCM/float WAVs
+// Web (--cook-web, the browser export): the pack is downloaded before the game starts, so it's cooked smaller. Plain PCM/float WAVs
 // become IMA ADPCM at 24 kHz or less (about 1/8, same path; miniaudio decodes it), and PNGs under the project's `webHalfTextures`
 // get half the pixels per side with their original size in a PNG chunk that render::SpriteTextures reports (render/Sprites.h).
 // Files under the project's `webChunks` folders go in chunk files beside the pack (platform/Pack.h "Chunks"): the page starts
@@ -35,9 +40,31 @@
 // puts each character's pictures and sounds together. Chunks are numbered in the order listed, and download in that order.
 namespace mealkit::game {
 
+enum class CookTarget : u8 { Desktop, Android, Web };
+
 // false if the project can't be read or the pack can't be written (missing referenced files are warnings). Only in builds with
 // MEALKIT_ASSET_IMPORT (dev builds); elsewhere it returns false with a message
-bool cookGame(const std::string& outPack, bool web = false);
+bool cookGame(const std::string& outPack, CookTarget target = CookTarget::Desktop);
+
+// How a WAV goes into the pack
+struct SoundCodec {
+    enum class Kind : u8 { Keep, Vorbis, Opus, Adpcm };
+    Kind kind = Kind::Keep;
+    u32 value = 0; // Vorbis: quality 1..10. Opus: kbit/s 16..256
+    bool operator==(const SoundCodec&) const = default;
+};
+// "none", "vorbis 5", "opus 32", "adpcm"
+bool parseSoundCodec(std::string_view text, SoundCodec& out);
+std::string soundCodecText(const SoundCodec& codec);
+
+// The clips (of `all`, asset paths) for which the events file asks for another codec than the platform's: `compress` lines of events and their
+// presets. A clip of several events gets the best of what they ask for: none, then the higher number; between Vorbis and Opus the first in the
+// file. Clips of music never become Opus: they get `music` instead. messages: lines that can't be read, and events that want different codecs
+std::map<std::string, SoundCodec> clipCodecs(std::string_view events, const std::vector<std::string>& all, const SoundCodec& platform, const SoundCodec& music,
+                                             std::vector<std::string>& messages);
+
+// A plain PCM or float WAV as the cook step packs it. false: error says why (another kind of WAV, no encoder in this build). Development builds only
+bool encodeSound(const std::string& wav, const SoundCodec& codec, std::string& out, std::string& error);
 
 // Names in a sound event file that could be files: a line's whole value and what follows its first word ("clip hard sounds/step wood.wav").
 // The mixer takes those to the end of the line, so they may have spaces. Lists of clips are split at spaces, as words are in any text
