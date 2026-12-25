@@ -123,7 +123,7 @@ bool alwaysPacked(std::string_view p) {
     }
     for (const char* ext : {".table", ".tuning", ".bindings", ".events", ".feedback", ".anim", ".cutscene", ".dialogue", ".compose", ".ui", ".fx", ".otf", ".ttf"})
         if (endsWith(local, ext)) return true;
-    return startsWith(local, "strings/") || startsWith(local, "fonts/");
+    return startsWith(local, "strings/") || startsWith(local, "fonts/") || startsWith(local, "hrtf/"); // hrtf/: directions for headphones (audio/Hrtf.h)
 }
 
 // Words of a text that could be asset paths
