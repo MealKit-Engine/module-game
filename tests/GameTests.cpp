@@ -60,6 +60,8 @@
 #if MEALKIT_TEST_FRONT
 namespace mealkit::game {
 void eventFileNames(std::string_view text, std::vector<std::string>& out); // the cook step's own (src/mealkit/game/Cook.h)
+void addVoiceFiles(const std::vector<std::string>& all, const std::vector<std::string>& languages, std::vector<std::string>& refs);
+std::vector<std::string> missingClips(std::string_view text, const std::vector<std::string>& all);
 }
 #endif
 
@@ -152,6 +154,25 @@ TEST_CASE(game, cook_event_file_names) {
     const auto has = [&](const char* name) { return std::find(names.begin(), names.end(), name) != names.end(); };
     TEST_CHECK(has("sounds/step wood (old).wav") && has("sounds/big hall.wav") && has("sounds/last one.wav"));
     TEST_CHECK(!has("sounds/not this.wav") && !has("this.wav") && !has("sfx")); // a comment, and a word that is no file (it could be a folder)
+}
+
+// A clip in voices/ brings the recording of every language, or of those the project ships
+TEST_CASE(game, cook_voices) {
+    const std::vector<std::string> all = {"sounds/a.wav", "voices/en/guard/hurt.wav", "voices/ko/guard/hurt.wav", "voices/ko/guard/other.wav", "voices/old.wav"};
+    using Names = std::vector<std::string>;
+    Names refs = {"sounds/a.wav", "voices/guard/hurt.wav"};
+    game::addVoiceFiles(all, {}, refs);
+    TEST_CHECK(refs == Names({"sounds/a.wav", "voices/guard/hurt.wav", "voices/en/guard/hurt.wav", "voices/ko/guard/hurt.wav"}));
+    refs = {"voices/guard/hurt.wav"};
+    game::addVoiceFiles(all, {"ko"}, refs);
+    TEST_CHECK(refs == Names({"voices/guard/hurt.wav", "voices/ko/guard/hurt.wav"}));
+    refs = {"sounds/a.wav", "voices/old.wav"};
+    game::addVoiceFiles(all, {}, refs);
+    TEST_CHECK(refs.size() == 2); // named as it is
+    const Names missing = game::missingClips("@format audio-events 3\nevent hurt\nclips voices/guard/hurt.wav voices/old.wav\n# clips sounds/no.wav\n\n"
+                                             "event hall\r\nclips sounds/a.wav sounds/big hall.wav\r\nclip one sounds/big hall.wav\n"
+                                             "event last\ngrass.clips voices/guard/none.wav", all);
+    TEST_CHECK(missing == Names({"event hall: hall.wav", "event hall: sounds/big hall.wav", "event last: voices/guard/none.wav"}));
 }
 #endif
 

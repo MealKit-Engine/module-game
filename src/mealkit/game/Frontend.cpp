@@ -9,6 +9,19 @@
 #include "mealkit/scene/Scene.h"
 
 namespace mealkit::game {
+namespace {
+
+// "Guard: Who goes there?" when the event has a speaker (audio 0.1.10 on) and the strings a name for them: speaker.<name>
+template <class Subtitle>
+std::string subtitleText(const loc::Strings& strings, const Subtitle& subtitle) {
+    if constexpr (requires { subtitle.speaker; })
+        if (const std::string name = "speaker." + subtitle.speaker; !subtitle.speaker.empty() && strings.has(name))
+            return strings.get(name) + ": " + strings.get(subtitle.key);
+    return strings.get(subtitle.key);
+}
+
+} // namespace
+
 
 #if MEALKIT_HAS_AUDIO
 void setSceneSounds(audio::Engine& audio, const scene::Scene& scene, asset::ModelCache& models) {
@@ -93,7 +106,7 @@ void Frontend::update(f64 now, f64 dt, const Input& input, bool padAllowed, Game
 #if MEALKIT_HAS_AUDIO
     const std::vector<audio::Subtitle>& subtitles = m_config.audio->subtitles();
 #else
-    struct NoSubtitle { std::string key; };
+    struct NoSubtitle { std::string key, speaker; };
     const std::vector<NoSubtitle> subtitles; // no sound, so nothing to subtitle
 #endif
     const bool showSubtitles = m_hasSubtitleScreen && m_settings.values().gameplay.subtitles && !subtitles.empty();
@@ -106,7 +119,7 @@ void Frontend::update(f64 now, f64 dt, const Input& input, bool padAllowed, Game
     }
     m_subtitleVm.linesCount = 0;
     const size_t first = subtitles.size() > m_subtitleVm.lines.size() ? subtitles.size() - m_subtitleVm.lines.size() : 0;
-    for (size_t i = first; i < subtitles.size(); ++i) m_subtitleVm.lines[m_subtitleVm.linesCount++].text = m_strings.get(subtitles[i].key);
+    for (size_t i = first; i < subtitles.size(); ++i) m_subtitleVm.lines[m_subtitleVm.linesCount++].text = subtitleText(m_strings, subtitles[i]);
     m_actions.update(input, padAllowed ? m_pads.first() : PadState{}, ctx.keyboardAllowed, ctx.mouseAllowed, dt);
 }
 

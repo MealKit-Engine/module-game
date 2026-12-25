@@ -82,6 +82,8 @@ MEALKIT_STRUCT(ProjectSettings) {
     MEALKIT_VIEW_FIELD(u32, surfaceSampleBudget, 4, "Surface shader budget: texture samples added by surf() (0: no limit)");
     // Cook (game/Cook.h): WAVs are packed as Ogg Vorbis at this quality (1-10); 0 packs them unchanged. Not the browser cook (ADPCM)
     MEALKIT_VIEW_FIELD(u32, shippedSoundQuality, 5, "Shipped sound: Ogg Vorbis quality 1-10 (0: keep WAV)");
+    // Cook: clips named "voices/..." in sounds.events are packed from the folders assets/voices/<language>/ of these languages
+    MEALKIT_VIEW_FIELD(std::string, voiceLanguages, {}, "Voice languages to ship (folders of assets/voices/, separated by spaces; empty: all)");
     // Replays (game/InputRecord.h): keeps input recordings in the user folder replays/ per match (4 players 30 min about 2 MB). 0 keeps none
     MEALKIT_VIEW_FIELD(u32, keepReplays, 20, "Replays kept in the user folder (0: do not record)");
     // Bug report bundles (game/BugReport.h): F9 makes a zip of input recording/log/screenshot in the user folder bugreports/. Included in shipping builds too

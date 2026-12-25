@@ -18,6 +18,8 @@
 // mealkit.project goes in too (without the engine/engineVersion lines that hold dev PC paths). Next to the pack, <out.pak>.txt has the
 // content hash and the file list (MealKitExport.cmake writes the hash into build.txt).
 //
+// Voices: a clip "voices/a.wav" brings voices/<language>/a.wav of every language, or of the project's `voiceLanguages`.
+//
 // Sound (desktop cook): plain PCM/float WAVs are packed as Ogg Vorbis at the project's `shippedSoundQuality` (same path; the decoder
 // goes by content). A WAV that wouldn't get smaller, or isn't plain PCM/float, goes in as it is.
 //
@@ -40,5 +42,13 @@ bool cookGame(const std::string& outPack, bool web = false);
 // Names in a sound event file that could be files: a line's whole value and what follows its first word ("clip hard sounds/step wood.wav").
 // The mixer takes those to the end of the line, so they may have spaces. Lists of clips are split at spaces, as words are in any text
 void eventFileNames(std::string_view text, std::vector<std::string>& out);
+
+// A clip named "voices/a.wav" is looked for in voices/<language>/a.wav (audio::Engine::setLanguage): adds those of `all` (asset paths) to refs.
+// languages: the folders to ship, empty is all of them
+void addVoiceFiles(const std::vector<std::string>& all, const std::vector<std::string>& languages, std::vector<std::string>& refs);
+
+// Sound files a sound event file names that aren't there, as "event step: sounds/a.wav". A name with a space on a line of several clips shows
+// up here too: it is two names there
+std::vector<std::string> missingClips(std::string_view text, const std::vector<std::string>& all);
 
 } // namespace mealkit::game

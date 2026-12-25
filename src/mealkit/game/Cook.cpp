@@ -59,6 +59,84 @@ void eventFileNames(std::string_view text, std::vector<std::string>& out) {
     }
 }
 
+namespace {
+constexpr std::string_view kVoices = "voices/";
+
+// "voices/en/a.wav" -> "en" and "a.wav". false: not in a language's folder
+bool voiceFile(std::string_view asset, std::string_view& language, std::string_view& name) {
+    if (asset.compare(0, kVoices.size(), kVoices) != 0) return false;
+    asset.remove_prefix(kVoices.size());
+    const size_t slash = asset.find('/');
+    if (slash == std::string_view::npos) return false;
+    language = asset.substr(0, slash);
+    name = asset.substr(slash + 1);
+    return true;
+}
+} // namespace
+
+void addVoiceFiles(const std::vector<std::string>& all, const std::vector<std::string>& languages, std::vector<std::string>& refs) {
+    std::set<std::string> wanted; // without "voices/"
+    for (const std::string& r : refs)
+        if (r.compare(0, kVoices.size(), kVoices) == 0) wanted.insert(r.substr(kVoices.size()));
+    if (wanted.empty()) return;
+    std::string_view language, name;
+    for (const std::string& f : all)
+        if (voiceFile(f, language, name) && wanted.count(std::string(name)) &&
+            (languages.empty() || std::find(languages.begin(), languages.end(), language) != languages.end()))
+            refs.push_back(f);
+}
+
+std::vector<std::string> missingClips(std::string_view text, const std::vector<std::string>& all) {
+    std::set<std::string> known(all.begin(), all.end());
+    std::string_view language, name;
+    for (const std::string& f : all)
+        if (voiceFile(f, language, name)) known.insert(std::string(kVoices) + std::string(name));
+    const auto soundFile = [](std::string_view s) {
+        for (const std::string_view ext : {".wav", ".ogg", ".flac", ".mp3"})
+            if (s.size() >= ext.size() && s.substr(s.size() - ext.size()) == ext) return true;
+        return false;
+    };
+    constexpr const char* kBlank = " \t\r";
+    const auto word = [&](std::string_view& s) { // takes the first word and the blanks after it
+        s.remove_prefix(std::min(s.find_first_not_of(kBlank), s.size()));
+        const size_t end = std::min(s.find_first_of(kBlank), s.size());
+        const std::string_view out = s.substr(0, end);
+        s.remove_prefix(end);
+        s.remove_prefix(std::min(s.find_first_not_of(kBlank), s.size()));
+        return out;
+    };
+    std::vector<std::string> out;
+    std::string block;
+    for (size_t at = 0; at < text.size();) {
+        const size_t end = std::min(text.find('\n', at), text.size());
+        std::string_view line = text.substr(at, end - at);
+        at = end + 1;
+        const size_t last = line.find_last_not_of(kBlank);
+        line = last == std::string_view::npos ? std::string_view() : line.substr(0, last + 1);
+        std::string_view value = line;
+        const std::string_view key = word(value);
+        if (key.empty() || key.front() == '#' || key.front() == '@') continue;
+        if (key == "event" || key == "preset" || key == "music") {
+            block = std::string(key) + " " + std::string(value);
+            continue;
+        }
+        const std::string_view part = key.substr(key.rfind('.') + 1); // "grass.clips"
+        std::vector<std::string> names;
+        if (part == "clips" || part == "stems") {
+            while (!value.empty()) names.emplace_back(word(value));
+        } else if (key == "clip") { // "clip <id> <file>": to the end of the line
+            word(value);
+            names.emplace_back(value);
+        }
+        for (std::string& n : names) {
+            std::replace(n.begin(), n.end(), '\\', '/');
+            if (n.compare(0, 7, "assets/") == 0) n.erase(0, 7);
+            if (soundFile(n) && !known.count(n)) out.push_back(block + ": " + n);
+        }
+    }
+    return out;
+}
+
 #if MEALKIT_ASSET_IMPORT
 namespace {
 
@@ -570,6 +648,7 @@ bool cookGame(const std::string& outPack, bool web) {
         words(text, refs);
         for (const std::string& r : refs) reach(r, nullptr);
     }
+    const std::vector<std::string> voiceLanguages = entries(project.settings.voiceLanguages);
     std::set<std::string> uiImages; // named by a .ui file: stay PNGs, the UI unpacks its images anyway
     while (!queue.empty()) {
         const std::string p = queue.front();
@@ -579,7 +658,12 @@ bool cookGame(const std::string& outPack, bool web) {
         if (!readTextFile(projectDir + "/" + assetFilePath(p), text)) continue;
         std::vector<std::string> refs;
         words(text, refs);
-        if (endsWith(p, ".events")) eventFileNames(text, refs);
+        if (endsWith(p, ".events")) {
+            eventFileNames(text, refs);
+            for (const std::string& missing : missingClips(text, all))
+                MEALKIT_WARN("Cook: %s, %s is not under assets/ (a file name with a space needs a line of its own: clip <id> <file>)", p.c_str(), missing.c_str());
+        }
+        addVoiceFiles(all, voiceLanguages, refs);
         if (endsWith(p, ".ui")) uiImages.insert(refs.begin(), refs.end());
         for (const std::string& r : refs) reach(r, nullptr);
     }
