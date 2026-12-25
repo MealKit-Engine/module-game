@@ -901,10 +901,10 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         // Match start/end: start is on the frame after the loading screen is drawn once (if the game's screen flow is Running it opens the loading screen)
         if (!game->started() && session.state() == session::SessionState::Running) {
             if (loadingShown) {
-                game->start(ctx, scene, gameOptions);
 #if MEALKIT_HAS_AUDIO
-                setSceneSounds(audio, scene, models);
+                setSceneSounds(audio, scene, models); // before start(), where the game may set rooms and doors of its own
 #endif
+                game->start(ctx, scene, gameOptions);
                 MEALKIT_INFO("World ready: %u player(s), you are player %u, %u moving bodies", session.playerCount(),
                              session.localPlayer(), game->activeBodies());
             }
