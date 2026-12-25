@@ -3,10 +3,33 @@
 #if MEALKIT_HAS_AUDIO
 #include "mealkit/audio/Audio.h"
 #endif
+#include "mealkit/asset/ModelCache.h"
 #include "mealkit/feedback/Feedback.h"
 #include "mealkit/platform/Paths.h"
+#include "mealkit/scene/Scene.h"
 
 namespace mealkit::game {
+
+#if MEALKIT_HAS_AUDIO
+void setSceneSounds(audio::Engine& audio, const scene::Scene& scene, asset::ModelCache& models) {
+    audio.setReverbZones(scene);
+    audio::SurfaceShapes shapes;
+    shapes.modelBounds = [&models](const std::string& path, Vec3& min, Vec3& max) {
+        const asset::Model* model = models.get(path);
+        if (!model) return false;
+        min = model->boundsMin;
+        max = model->boundsMax;
+        return true;
+    };
+    shapes.terrainHeight = [&models](const scene::Entity& terrain, f32 x, f32 z, f32& y) {
+        const asset::Terrain* t = models.terrain(scene::terrainFile(terrain));
+        return t && asset::terrainHeightAt(t->map, terrain.position, terrain.scale, x, z, &y);
+    };
+    audio.setSurfaces(scene, shapes);
+}
+#else
+void setSceneSounds(audio::Engine&, const scene::Scene&, asset::ModelCache&) {}
+#endif
 
 void Frontend::init(const FrontendConfig& config) {
     m_config = config;

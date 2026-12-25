@@ -1,6 +1,8 @@
 #pragma once
 
 #include <string>
+#include <string_view>
+#include <vector>
 
 // Cook step (docs/ROADMAP.md stage 4 "Asset cooking + pack files"): `<game>.exe --cook <out.pak>` from a development build.
 // build.bat Export runs it before gathering the shipping folder, so the shipping exe gets one pack instead of the assets folder.
@@ -34,5 +36,9 @@ namespace mealkit::game {
 // false if the project can't be read or the pack can't be written (missing referenced files are warnings). Only in builds with
 // MEALKIT_ASSET_IMPORT (dev builds); elsewhere it returns false with a message
 bool cookGame(const std::string& outPack, bool web = false);
+
+// Names in a sound event file that could be files: a line's whole value and what follows its first word ("clip hard sounds/step wood.wav").
+// The mixer takes those to the end of the line, so they may have spaces. Lists of clips are split at spaces, as words are in any text
+void eventFileNames(std::string_view text, std::vector<std::string>& out);
 
 } // namespace mealkit::game

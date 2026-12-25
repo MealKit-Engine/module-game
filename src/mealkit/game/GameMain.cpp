@@ -903,7 +903,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
             if (loadingShown) {
                 game->start(ctx, scene, gameOptions);
 #if MEALKIT_HAS_AUDIO
-                audio.setReverbZones(scene);
+                setSceneSounds(audio, scene, models);
 #endif
                 MEALKIT_INFO("World ready: %u player(s), you are player %u, %u moving bodies", session.playerCount(),
                              session.localPlayer(), game->activeBodies());
@@ -913,7 +913,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
             game->stop(ctx); // back to lobby, left, disconnected
             mem::endMatch();
 #if MEALKIT_HAS_AUDIO
-            audio.setReverbZones(std::vector<audio::ReverbZone>{});
+            setSceneSounds(audio, scene::Scene{}, models);
 #endif
             loadingShown = false;
             if (keepingReplays) keepReplay(userFolderPath, project.settings.keepReplays);

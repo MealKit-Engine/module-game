@@ -33,6 +33,32 @@
 
 namespace mealkit::game {
 
+void eventFileNames(std::string_view text, std::vector<std::string>& out) {
+    constexpr const char* kBlank = " \t\r";
+    const auto trimmed = [&](std::string_view s) {
+        const size_t first = s.find_first_not_of(kBlank);
+        return first == std::string_view::npos ? std::string_view() : s.substr(first, s.find_last_not_of(kBlank) - first + 1);
+    };
+    const auto rest = [&](std::string_view s) { // after the first word
+        const size_t blank = s.find_first_of(kBlank);
+        return blank == std::string_view::npos ? std::string_view() : trimmed(s.substr(blank));
+    };
+    for (size_t at = 0; at < text.size();) {
+        const size_t end = std::min(text.find('\n', at), text.size());
+        const std::string_view line = trimmed(text.substr(at, end - at));
+        at = end + 1;
+        if (line.empty() || line.front() == '#' || line.front() == '@') continue;
+        const std::string_view value = rest(line);
+        for (const std::string_view name : {value, rest(value)}) {
+            if (name.find('.') == std::string_view::npos) continue;
+            std::string file(name);
+            std::replace(file.begin(), file.end(), '\\', '/');
+            if (file.compare(0, 7, "assets/") == 0) file.erase(0, 7);
+            out.push_back(std::move(file));
+        }
+    }
+}
+
 #if MEALKIT_ASSET_IMPORT
 namespace {
 
@@ -553,6 +579,7 @@ bool cookGame(const std::string& outPack, bool web) {
         if (!readTextFile(projectDir + "/" + assetFilePath(p), text)) continue;
         std::vector<std::string> refs;
         words(text, refs);
+        if (endsWith(p, ".events")) eventFileNames(text, refs);
         if (endsWith(p, ".ui")) uiImages.insert(refs.begin(), refs.end());
         for (const std::string& r : refs) reach(r, nullptr);
     }
