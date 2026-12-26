@@ -391,7 +391,7 @@ int runGame(int argc, char** argv, const GameMainSpec& spec) {
     if (!win.makeModFolder.empty()) return runMakeMod(win.makeModFolder, win.makeModOut);
     if (!win.newModName.empty()) return runNewMod(win.newModName);
     if (!win.publishMod.empty()) return runPublishMod({win.publishMod, win.workshopId, win.workshopPreview, win.workshopNote, win.workshopPublic});
-    if (!win.cookPath.empty()) return cookGame(win.cookPath, win.cookWeb) ? 0 : 1;
+    if (!win.cookPath.empty()) return cookGame(win.cookPath, win.cookWeb ? CookTarget::Web : win.cookAndroid ? CookTarget::Android : CookTarget::Desktop) ? 0 : 1;
     if (std::string error; win.packPath.empty() && !downloadGamePack(spec.module->name, error))
         MEALKIT_FATAL("Cannot download the game data: %s", error.c_str()); // browser only
     // An extraction wants the game's own version of a file. Automated runs (tests, captures, benchmarks) don't log into Steam for the Workshop
@@ -901,10 +901,10 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         // Match start/end: start is on the frame after the loading screen is drawn once (if the game's screen flow is Running it opens the loading screen)
         if (!game->started() && session.state() == session::SessionState::Running) {
             if (loadingShown) {
-                game->start(ctx, scene, gameOptions);
 #if MEALKIT_HAS_AUDIO
-                audio.setReverbZones(scene);
+                setSceneSounds(audio, scene, models); // before start(), where the game may set rooms and doors of its own
 #endif
+                game->start(ctx, scene, gameOptions);
                 MEALKIT_INFO("World ready: %u player(s), you are player %u, %u moving bodies", session.playerCount(),
                              session.localPlayer(), game->activeBodies());
             }
@@ -913,7 +913,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
             game->stop(ctx); // back to lobby, left, disconnected
             mem::endMatch();
 #if MEALKIT_HAS_AUDIO
-            audio.setReverbZones(std::vector<audio::ReverbZone>{});
+            setSceneSounds(audio, scene::Scene{}, models);
 #endif
             loadingShown = false;
             if (keepingReplays) keepReplay(userFolderPath, project.settings.keepReplays);

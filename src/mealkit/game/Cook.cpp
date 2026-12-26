@@ -15,8 +15,15 @@
 #include "mealkit/platform/Pack.h"
 #include "mealkit/platform/Paths.h"
 
+#if MEALKIT_HAS_AUDIO
+#include "mealkit/audio/Audio.h"
+#endif
+
 #if MEALKIT_ASSET_IMPORT
 #include <vorbis/vorbisenc.h>
+#endif
+#if MEALKIT_ASSET_IMPORT && MEALKIT_COOK_OPUS // set by the engine from audio 0.1.13 on
+#include <opus.h>
 #endif
 
 #include <algorithm>
@@ -26,12 +33,263 @@
 #include <cstring>
 #include <deque>
 #include <map>
+#include <numeric>
 #include <set>
 #include <string_view>
 #include <thread>
 #include <vector>
 
 namespace mealkit::game {
+
+void eventFileNames(std::string_view text, std::vector<std::string>& out) {
+    constexpr const char* kBlank = " \t\r";
+    const auto trimmed = [&](std::string_view s) {
+        const size_t first = s.find_first_not_of(kBlank);
+        return first == std::string_view::npos ? std::string_view() : s.substr(first, s.find_last_not_of(kBlank) - first + 1);
+    };
+    const auto rest = [&](std::string_view s) { // after the first word
+        const size_t blank = s.find_first_of(kBlank);
+        return blank == std::string_view::npos ? std::string_view() : trimmed(s.substr(blank));
+    };
+    for (size_t at = 0; at < text.size();) {
+        const size_t end = std::min(text.find('\n', at), text.size());
+        const std::string_view line = trimmed(text.substr(at, end - at));
+        at = end + 1;
+        if (line.empty() || line.front() == '#' || line.front() == '@') continue;
+        const std::string_view value = rest(line);
+        for (const std::string_view name : {value, rest(value)}) {
+            if (name.find('.') == std::string_view::npos) continue;
+            std::string file(name);
+            std::replace(file.begin(), file.end(), '\\', '/');
+            if (file.compare(0, 7, "assets/") == 0) file.erase(0, 7);
+            out.push_back(std::move(file));
+        }
+    }
+}
+
+namespace {
+constexpr std::string_view kVoices = "voices/";
+
+std::vector<std::string> splitWords(std::string_view text) {
+    std::vector<std::string> out;
+    constexpr const char* kBlank = " \t\r\n";
+    for (size_t at = text.find_first_not_of(kBlank); at < text.size(); at = text.find_first_not_of(kBlank, at)) {
+        const size_t end = std::min(text.find_first_of(kBlank, at), text.size());
+        out.emplace_back(text.substr(at, end - at));
+        at = end;
+        if (at == text.size()) break;
+    }
+    return out;
+}
+
+// "voices/en/a.wav" -> "en" and "a.wav". false: not in a language's folder
+bool voiceFile(std::string_view asset, std::string_view& language, std::string_view& name) {
+    if (asset.compare(0, kVoices.size(), kVoices) != 0) return false;
+    asset.remove_prefix(kVoices.size());
+    const size_t slash = asset.find('/');
+    if (slash == std::string_view::npos) return false;
+    language = asset.substr(0, slash);
+    name = asset.substr(slash + 1);
+    return true;
+}
+} // namespace
+
+void addVoiceFiles(const std::vector<std::string>& all, const std::vector<std::string>& languages, std::vector<std::string>& refs) {
+    std::set<std::string> wanted; // without "voices/"
+    for (const std::string& r : refs)
+        if (r.compare(0, kVoices.size(), kVoices) == 0) wanted.insert(r.substr(kVoices.size()));
+    if (wanted.empty()) return;
+    std::string_view language, name;
+    for (const std::string& f : all)
+        if (voiceFile(f, language, name) && wanted.count(std::string(name)) &&
+            (languages.empty() || std::find(languages.begin(), languages.end(), language) != languages.end()))
+            refs.push_back(f);
+}
+
+std::vector<std::string> missingClips(std::string_view text, const std::vector<std::string>& all, const std::vector<std::string>& languages) {
+    std::set<std::string> known(all.begin(), all.end());
+    std::string_view language, name;
+    for (const std::string& f : all)
+        if (voiceFile(f, language, name) && (languages.empty() || std::find(languages.begin(), languages.end(), language) != languages.end()))
+            known.insert(std::string(kVoices) + std::string(name));
+    const auto soundFile = [](std::string_view s) {
+        for (const std::string_view ext : {".wav", ".ogg", ".flac", ".mp3"})
+            if (s.size() >= ext.size() && s.substr(s.size() - ext.size()) == ext) return true;
+        return false;
+    };
+    constexpr const char* kBlank = " \t\r";
+    const auto word = [&](std::string_view& s) { // takes the first word and the blanks after it
+        s.remove_prefix(std::min(s.find_first_not_of(kBlank), s.size()));
+        const size_t end = std::min(s.find_first_of(kBlank), s.size());
+        const std::string_view out = s.substr(0, end);
+        s.remove_prefix(end);
+        s.remove_prefix(std::min(s.find_first_not_of(kBlank), s.size()));
+        return out;
+    };
+    std::vector<std::string> out;
+    std::string block;
+    for (size_t at = 0; at < text.size();) {
+        const size_t end = std::min(text.find('\n', at), text.size());
+        std::string_view line = text.substr(at, end - at);
+        at = end + 1;
+        const size_t last = line.find_last_not_of(kBlank);
+        line = last == std::string_view::npos ? std::string_view() : line.substr(0, last + 1);
+        std::string_view value = line;
+        const std::string_view key = word(value);
+        if (key.empty() || key.front() == '#' || key.front() == '@') continue;
+        if (key == "event" || key == "preset" || key == "music") {
+            block = std::string(key) + " " + std::string(value);
+            continue;
+        }
+        const std::string_view part = key.substr(key.rfind('.') + 1); // "grass.clips"
+        std::vector<std::string> names;
+        if (part == "clips" || part == "stems") {
+            while (!value.empty()) names.emplace_back(word(value));
+        } else if (key == "clip") { // "clip <id> <file>": to the end of the line
+            word(value);
+            names.emplace_back(value);
+        }
+        for (std::string& n : names) {
+            std::replace(n.begin(), n.end(), '\\', '/');
+            if (n.compare(0, 7, "assets/") == 0) n.erase(0, 7);
+            if (soundFile(n) && !known.count(n)) out.push_back(block + ": " + n);
+        }
+    }
+    return out;
+}
+
+bool parseSoundCodec(std::string_view text, SoundCodec& out) {
+    const std::vector<std::string> words = splitWords(text);
+    u32 value = 0;
+    if (words.size() == 2) {
+        for (const char c : words[1]) {
+            if (c < '0' || c > '9' || value > 999) return false;
+            value = value * 10 + static_cast<u32>(c - '0');
+        }
+        if (words[0] == "vorbis" && value >= 1 && value <= 10) out = {SoundCodec::Kind::Vorbis, value};
+        else if (words[0] == "opus" && value >= 16 && value <= 256) out = {SoundCodec::Kind::Opus, value};
+        else return false;
+        return true;
+    }
+    if (words.size() != 1) return false;
+    if (words[0] == "none") out = {SoundCodec::Kind::Keep, 0};
+    else if (words[0] == "adpcm") out = {SoundCodec::Kind::Adpcm, 0};
+    else return false;
+    return true;
+}
+
+std::string soundCodecText(const SoundCodec& codec) {
+    switch (codec.kind) {
+    case SoundCodec::Kind::Vorbis: return "vorbis " + std::to_string(codec.value);
+    case SoundCodec::Kind::Opus: return "opus " + std::to_string(codec.value);
+    case SoundCodec::Kind::Adpcm: return "adpcm";
+    case SoundCodec::Kind::Keep: break;
+    }
+    return "none";
+}
+
+std::map<std::string, SoundCodec> clipCodecs(std::string_view events, const std::vector<std::string>& all, const SoundCodec& platform, const SoundCodec& music,
+                                             std::vector<std::string>& messages) {
+    struct Block {
+        std::string kind, name, base;
+        std::string compress; // as written, empty = not said here
+        std::vector<std::string> files;
+    };
+    std::vector<Block> blocks;
+    for (size_t at = 0; at < events.size();) {
+        const size_t end = std::min(events.find('\n', at), events.size());
+        const std::string_view line = events.substr(at, end - at);
+        at = end + 1;
+        const std::vector<std::string> words = splitWords(line);
+        if (words.empty() || words[0][0] == '#' || words[0][0] == '@') continue;
+        const std::string& key = words[0];
+        if (key == "event" || key == "preset" || key == "music" || key == "mixbus" || key == "snapshot") {
+            blocks.push_back({key, words.size() > 1 ? words[1] : std::string(), {}, {}, {}});
+            continue;
+        }
+        if (blocks.empty()) continue;
+        Block& b = blocks.back();
+        if (key == "base" && words.size() > 1) b.base = words[1];
+        else if (key == "compress") {
+            b.compress.clear();
+            for (size_t i = 1; i < words.size(); ++i) b.compress += (i > 1 ? " " : "") + words[i];
+            if (b.compress.empty()) b.compress = "auto";
+        } else {
+            eventFileNames(line, b.files); // "clip <id> <file>", names with spaces
+            for (size_t i = 1; i < words.size(); ++i) eventFileNames("x " + words[i], b.files);
+            std::erase_if(b.files, [](const std::string& f) { return f.size() < 5 || f.compare(f.size() - 4, 4, ".wav") != 0; }); // others are packed as they are
+        }
+    }
+    const auto presetOf = [&](const std::string& name) -> const Block* {
+        for (const Block& b : blocks)
+            if (b.kind == "preset" && b.name == name) return &b;
+        return nullptr;
+    };
+    // What an event says, or else its presets. Files a preset names belong to the events that use it
+    struct Wish {
+        std::vector<std::pair<std::string, SoundCodec>> said; // event, codec
+        bool byDefault = false, inMusic = false;
+    };
+    std::map<std::string, Wish> wishes; // by clip name as in the file
+    std::set<std::string> reported;
+    const auto complain = [&](const std::string& text) {
+        if (reported.insert(text).second) messages.push_back(text);
+    };
+    for (const Block& b : blocks) {
+        if (b.kind == "music") {
+            for (const std::string& f : b.files) wishes[f].inMusic = true;
+            continue;
+        }
+        if (b.kind != "event") continue;
+        std::string text = b.compress;
+        std::vector<std::string> files = b.files;
+        std::string next = b.base;
+        for (int depth = 0; depth < 16 && !next.empty(); ++depth) { // presets of presets; a ring ends here
+            const Block* p = presetOf(next);
+            if (!p) break;
+            if (text.empty()) text = p->compress;
+            files.insert(files.end(), p->files.begin(), p->files.end());
+            next = p->base;
+        }
+        SoundCodec codec;
+        bool said = !text.empty() && text != "auto";
+        if (said && (!parseSoundCodec(text, codec) || codec.kind == SoundCodec::Kind::Adpcm)) {
+            complain("event " + b.name + ": compress is auto, none, vorbis 1-10 or opus 16-256, not '" + text + "'");
+            said = false;
+        }
+        std::sort(files.begin(), files.end());
+        files.erase(std::unique(files.begin(), files.end()), files.end());
+        for (const std::string& f : files) {
+            if (said) wishes[f].said.emplace_back(b.name, codec);
+            else wishes[f].byDefault = true;
+        }
+    }
+    std::map<std::string, SoundCodec> out;
+    std::string_view language, name;
+    for (const std::string& asset : all) {
+        auto at = wishes.find(asset);
+        if (at == wishes.end() && voiceFile(asset, language, name)) at = wishes.find(std::string(kVoices) + std::string(name));
+        if (at == wishes.end()) continue;
+        const Wish& w = at->second;
+        SoundCodec best = platform;
+        if (!w.said.empty()) {
+            const std::string* who = &w.said[0].first;
+            best = w.said[0].second;
+            const auto also = [&](const std::string& event, const SoundCodec& c) {
+                if (c.kind == best.kind) {
+                    if (c.value > best.value) best = c, who = &event;
+                } else if (c.kind == SoundCodec::Kind::Keep) best = c, who = &event;
+                else if (best.kind != SoundCodec::Kind::Keep) complain(at->first + ": event " + *who + " wants " + soundCodecText(best) + ", event " + event + " " + soundCodecText(c) + "; the first counts");
+            };
+            for (const auto& [event, codec] : w.said) also(event, codec);
+            if (w.byDefault && platform.kind == best.kind && platform.value > best.value) best = platform;
+            if (w.byDefault && platform.kind == SoundCodec::Kind::Keep) best = platform;
+        }
+        if (w.inMusic && best.kind == SoundCodec::Kind::Opus) best = music;
+        if (!(best == platform)) out[asset] = best;
+    }
+    return out;
+}
 
 #if MEALKIT_ASSET_IMPORT
 namespace {
@@ -97,7 +355,7 @@ bool alwaysPacked(std::string_view p) {
     }
     for (const char* ext : {".table", ".tuning", ".bindings", ".events", ".feedback", ".anim", ".cutscene", ".dialogue", ".compose", ".ui", ".fx", ".otf", ".ttf"})
         if (endsWith(local, ext)) return true;
-    return startsWith(local, "strings/") || startsWith(local, "fonts/");
+    return startsWith(local, "strings/") || startsWith(local, "fonts/") || startsWith(local, "hrtf/"); // hrtf/: directions for headphones (audio/Hrtf.h)
 }
 
 // Words of a text that could be asset paths
@@ -328,16 +586,12 @@ std::string encodeImaWav(const std::vector<float>& samples, u32 channels, u32 ra
     return out;
 }
 
-// A WAV for the browser: IMA ADPCM, at most 24 kHz. false to keep the original (not plain PCM/float, or not smaller)
+// A sound for the browser: IMA ADPCM, at most 24 kHz
 constexpr u32 kWebAudioRate = 24000;
-bool webWav(const std::string& bytes, std::string& out) {
-    std::vector<float> samples;
-    u32 channels = 0, rate = 0;
-    if (!decodeWav(bytes, samples, channels, rate) || samples.empty()) return false;
+std::string encodeAdpcm(std::vector<float> samples, u32 channels, u32 rate) {
     const u32 factor = (rate + kWebAudioRate - 1) / kWebAudioRate;
     if (factor > 1) samples = decimate(samples, channels, factor);
-    out = encodeImaWav(samples, channels, rate / factor);
-    return out.size() < bytes.size();
+    return encodeImaWav(samples, channels, rate / factor);
 }
 
 // Interleaved samples -> an Ogg Vorbis file at quality 1..10. The stream serial number is fixed, so the same input gives the same bytes
@@ -401,13 +655,129 @@ bool encodeOgg(const std::vector<float>& samples, u32 channels, u32 rate, u32 qu
     return true;
 }
 
-// A WAV for the desktop pack: Ogg Vorbis. false to keep the original (not plain PCM/float, or not smaller)
-bool oggWav(const std::string& bytes, u32 quality, std::string& out) {
-    std::vector<float> samples;
-    u32 channels = 0, rate = 0;
-    if (!decodeWav(bytes, samples, channels, rate) || samples.empty()) return false;
-    return encodeOgg(samples, channels, rate, quality, out) && out.size() < bytes.size();
+#if MEALKIT_COOK_OPUS
+constexpr u32 kOpusRate = 48000;
+
+// To 48 kHz with a windowed sinc. The ratio is exact (phases), so the length in seconds stays the same to half a frame
+std::vector<float> resampleForOpus(const std::vector<float>& in, u32 channels, u32 rate) {
+    if (rate == kOpusRate) return in;
+    const u32 g = std::gcd(rate, kOpusRate), step = rate / g, phases = kOpusRate / g; // in frames per out frame: step / phases
+    const double cutoff = 0.5 * std::min(1.0, static_cast<double>(kOpusRate) / rate) * 0.95; // cycles per in frame
+    const int half = static_cast<int>(std::ceil(12.0 / cutoff));
+    std::vector<float> taps(static_cast<size_t>(phases) * 2 * half);
+    for (u32 p = 0; p < phases; ++p) {
+        float* row = &taps[static_cast<size_t>(p) * 2 * half];
+        double sum = 0.0;
+        for (int k = 0; k < 2 * half; ++k) {
+            const double x = k - half + 1 - static_cast<double>(p) / phases; // from the wanted place to this in frame
+            const double a = 6.283185307179586 * cutoff * x;
+            const double sinc = std::fabs(a) < 1e-9 ? 1.0 : std::sin(a) / a;
+            const double w = std::fabs(x) >= half ? 0.0 : 0.42 + 0.5 * std::cos(3.141592653589793 * x / half) + 0.08 * std::cos(6.283185307179586 * x / half);
+            sum += sinc * w;
+            row[k] = static_cast<float>(sinc * w);
+        }
+        for (int k = 0; k < 2 * half; ++k) row[k] = static_cast<float>(row[k] / sum);
+    }
+    const u64 frames = in.size() / channels;
+    const u64 outFrames = std::max<u64>(1, (frames * phases + step / 2) / step);
+    std::vector<float> out(outFrames * channels);
+    for (u64 o = 0; o < outFrames; ++o) {
+        const u64 at = o * step;
+        const i64 first = static_cast<i64>(at / phases) - half + 1;
+        const float* row = &taps[static_cast<size_t>(at % phases) * 2 * half];
+        for (u32 c = 0; c < channels; ++c) {
+            float acc = 0.0f;
+            for (int k = 0; k < 2 * half; ++k)
+                if (const i64 f = first + k; f >= 0 && f < static_cast<i64>(frames)) acc += row[k] * in[static_cast<size_t>(f) * channels + c];
+            out[o * channels + c] = acc;
+        }
+    }
+    return out;
 }
+
+// Interleaved samples -> an Ogg Opus file (RFC 7845) in frames of 20 ms. The stream serial number is fixed, so the same input gives the same bytes.
+// Pre-skip and the last granule position make the decoded length the one of the input, for loops
+bool encodeOpus(const std::vector<float>& source, u32 channels, u32 rate, u32 kbps, std::string& out, std::string& error) {
+    const std::vector<float> samples = resampleForOpus(source, channels, rate);
+    int status = OPUS_OK;
+    OpusEncoder* encoder = opus_encoder_create(static_cast<opus_int32>(kOpusRate), static_cast<int>(channels), OPUS_APPLICATION_AUDIO, &status);
+    if (!encoder || status != OPUS_OK) {
+        error = "the Opus encoder didn't start";
+        return false;
+    }
+    opus_int32 skip = 0;
+    opus_encoder_ctl(encoder, OPUS_SET_BITRATE(static_cast<opus_int32>(kbps) * 1000));
+    opus_encoder_ctl(encoder, OPUS_SET_COMPLEXITY(10));
+    opus_encoder_ctl(encoder, OPUS_GET_LOOKAHEAD(&skip));
+
+    std::string head = "OpusHead", tags = "OpusTags";
+    head += '\1'; // version
+    head += static_cast<char>(channels);
+    putU16(head, static_cast<u16>(skip));
+    putU32(head, rate); // of the source, for information
+    putU16(head, 0);    // gain
+    head += '\0';       // mono or stereo
+    constexpr std::string_view kVendor = "MealKit";
+    putU32(tags, static_cast<u32>(kVendor.size()));
+    tags += kVendor;
+    putU32(tags, 0);
+
+    out.clear();
+    ogg_stream_state stream;
+    ogg_stream_init(&stream, 1);
+    ogg_page page;
+    const auto append = [&] {
+        out.append(reinterpret_cast<const char*>(page.header), static_cast<size_t>(page.header_len));
+        out.append(reinterpret_cast<const char*>(page.body), static_cast<size_t>(page.body_len));
+    };
+    i64 number = 0;
+    const auto packet = [&](unsigned char* data, size_t bytes, i64 granule, bool last) {
+        ogg_packet p{};
+        p.packet = data;
+        p.bytes = static_cast<long>(bytes);
+        p.b_o_s = number == 0;
+        p.e_o_s = last;
+        p.granulepos = granule;
+        p.packetno = number++;
+        ogg_stream_packetin(&stream, &p); // copies
+    };
+    for (std::string* each : {&head, &tags}) { // a page of its own for each
+        packet(reinterpret_cast<unsigned char*>(each->data()), each->size(), 0, false);
+        while (ogg_stream_flush(&stream, &page) != 0) append();
+    }
+    constexpr u64 kFrame = 960;
+    const u64 frames = samples.size() / channels, total = static_cast<u64>(skip) + frames;
+    std::vector<float> block(kFrame * channels);
+    unsigned char coded[1500];
+    bool ok = true;
+    for (u64 at = 0; at < total && ok; at += kFrame) {
+        for (u64 i = 0; i < kFrame; ++i)
+            for (u32 c = 0; c < channels; ++c) block[i * channels + c] = at + i < frames ? samples[(at + i) * channels + c] : 0.0f;
+        const opus_int32 bytes = opus_encode_float(encoder, block.data(), static_cast<int>(kFrame), coded, static_cast<opus_int32>(sizeof(coded)));
+        ok = bytes > 0;
+        if (!ok) break;
+        packet(coded, static_cast<size_t>(bytes), static_cast<i64>(std::min(at + kFrame, total)), at + kFrame >= total);
+        while (ogg_stream_pageout(&stream, &page) != 0) append();
+    }
+    while (ogg_stream_flush(&stream, &page) != 0) append();
+    ogg_stream_clear(&stream);
+    opus_encoder_destroy(encoder);
+    if (!ok) error = "the Opus encoder failed";
+    return ok;
+}
+#endif
+
+// The game's own library decides (audio 0.1.13). A template, so that an older audio module still compiles
+template <class Audio>
+bool playsOpus() {
+    if constexpr (requires { Audio::playsOpus(); }) return Audio::playsOpus();
+    else return false;
+}
+#if MEALKIT_HAS_AUDIO
+using GameAudio = audio::Engine;
+#else
+struct GameAudio {};
+#endif
 
 // PNG "mkSz" chunk (ancillary, private, safe to copy): the picture's size before the browser cook halved it, as two big-endian
 // u32 (width, height). render::SpriteTextures reports that size, so sprites sized from their texture keep their size on screen
@@ -472,9 +842,43 @@ void parallelFor(size_t count, F&& work) {
     for (std::thread& t : pool) t.join();
 }
 
+const char* targetName(CookTarget target) { return target == CookTarget::Web ? "web" : target == CookTarget::Android ? "android" : "desktop"; }
+
+f64 megabytes(u64 bytes) { return static_cast<f64>(bytes) / (1024.0 * 1024.0); }
+
 } // namespace
 
-bool cookGame(const std::string& outPack, bool web) {
+bool encodeSound(const std::string& wav, const SoundCodec& codec, std::string& out, std::string& error) {
+    if (codec.kind == SoundCodec::Kind::Keep) {
+        out = wav;
+        return true;
+    }
+    std::vector<float> samples;
+    u32 channels = 0, rate = 0;
+    if (!decodeWav(wav, samples, channels, rate) || samples.empty()) {
+        error = "not a plain PCM or float WAV with one or two channels";
+        return false;
+    }
+    switch (codec.kind) {
+    case SoundCodec::Kind::Adpcm: out = encodeAdpcm(std::move(samples), channels, rate); return true;
+    case SoundCodec::Kind::Vorbis:
+        if (encodeOgg(samples, channels, rate, codec.value, out)) return true;
+        error = "Vorbis can't encode " + std::to_string(rate) + " Hz at quality " + std::to_string(codec.value);
+        return false;
+    case SoundCodec::Kind::Opus:
+#if MEALKIT_COOK_OPUS
+        return encodeOpus(samples, channels, rate, codec.value, out, error);
+#else
+        error = "this engine has no Opus encoder";
+        return false;
+#endif
+    case SoundCodec::Kind::Keep: break;
+    }
+    return false;
+}
+
+bool cookGame(const std::string& outPack, CookTarget target) {
+    const bool web = target == CookTarget::Web;
     const std::string projectFile = findAsset(kProjectFileName);
     if (projectFile.empty()) {
         MEALKIT_WARN("Cook: %s not found", kProjectFileName);
@@ -544,6 +948,21 @@ bool cookGame(const std::string& outPack, bool web) {
         words(text, refs);
         for (const std::string& r : refs) reach(r, nullptr);
     }
+    // Sound codecs. Without the settings the bytes are those of shippedSoundQuality, and ADPCM for browsers
+    const u32 quality = std::min(project.settings.shippedSoundQuality, 10u);
+    const SoundCodec usual = web ? SoundCodec{SoundCodec::Kind::Adpcm, 0} : quality > 0 ? SoundCodec{SoundCodec::Kind::Vorbis, quality} : SoundCodec{};
+    SoundCodec platformCodec = usual;
+    {
+        const std::string& own = web ? project.settings.soundCodecWeb : target == CookTarget::Android ? project.settings.soundCodecAndroid : project.settings.soundCodecDesktop;
+        const std::string& text = target == CookTarget::Android && own.empty() ? project.settings.soundCodecDesktop : own;
+        if (!text.empty() && !parseSoundCodec(text, platformCodec)) {
+            MEALKIT_WARN("Cook: the sound codec for %s is '%s': none, vorbis 1-10, opus 16-256 or adpcm", targetName(target), text.c_str());
+            return false;
+        }
+    }
+    std::string soundEvents; // every .events file
+
+    const std::vector<std::string> voiceLanguages = entries(project.settings.voiceLanguages);
     std::set<std::string> uiImages; // named by a .ui file: stay PNGs, the UI unpacks its images anyway
     while (!queue.empty()) {
         const std::string p = queue.front();
@@ -553,18 +972,40 @@ bool cookGame(const std::string& outPack, bool web) {
         if (!readTextFile(projectDir + "/" + assetFilePath(p), text)) continue;
         std::vector<std::string> refs;
         words(text, refs);
+        if (endsWith(p, ".events")) {
+            eventFileNames(text, refs);
+            soundEvents += text + "\n";
+            for (const std::string& missing : missingClips(text, all, voiceLanguages))
+                MEALKIT_WARN("Cook: %s, %s is not under assets/, or in none of the languages of voiceLanguages (a file name with a space needs a line of its own: clip <id> <file>)", p.c_str(), missing.c_str());
+        }
+        addVoiceFiles(all, voiceLanguages, refs);
         if (endsWith(p, ".ui")) uiImages.insert(refs.begin(), refs.end());
         for (const std::string& r : refs) reach(r, nullptr);
     }
 
-    // Browser cook: WAVs as IMA ADPCM at 24 kHz, webHalfTextures PNGs at half size (all cores; the pack loop below takes the results)
-    std::map<std::string, std::string> webBytes; // asset → bytes to pack instead of the file
-    std::map<std::string, std::string> oggBytes; // asset → Ogg bytes to pack instead of the WAV
-    // Desktop cook: WAVs as Ogg Vorbis under the same path (the decoder goes by content, not by name)
-    if (const u32 quality = project.settings.shippedSoundQuality; !web && quality > 0) {
-        std::vector<std::string> jobs;
-        for (const std::string& p : reached)
-            if (endsWith(p, ".wav")) jobs.push_back(p);
+    std::map<std::string, std::string> webBytes; // asset → bytes to pack instead of the file: webHalfTextures PNGs at half size
+    std::map<std::string, std::string> soundBytes; // asset → bytes to pack instead of the WAV, under the same path (the decoder goes by content)
+    {
+        std::vector<std::string> jobs, messages;
+        std::vector<SoundCodec> codecs;
+        const SoundCodec musicCodec = platformCodec.kind == SoundCodec::Kind::Opus ? usual : platformCodec;
+        const std::map<std::string, SoundCodec> special = clipCodecs(soundEvents, all, platformCodec, musicCodec, messages);
+        for (const std::string& m : messages) MEALKIT_WARN("Cook: %s", m.c_str());
+        size_t opus = 0;
+        for (const std::string& p : reached) {
+            if (!endsWith(p, ".wav")) continue;
+            const auto at = special.find(p);
+            const SoundCodec codec = at == special.end() ? platformCodec : at->second;
+            if (codec.kind == SoundCodec::Kind::Keep) continue;
+            opus += codec.kind == SoundCodec::Kind::Opus;
+            jobs.push_back(p);
+            codecs.push_back(codec);
+        }
+        if (opus && !playsOpus<GameAudio>()) {
+            MEALKIT_WARN("Cook: %zu sound file(s) are to be Opus, which this game can't play. In its CMakeLists.txt, after mealkit_add_game: "
+                         "if(TARGET mealkit_audio_opus) target_link_libraries(${game_target} PRIVATE mealkit_audio_opus) endif()", opus);
+            return false;
+        }
         std::vector<std::string> results(jobs.size());
         std::vector<char> done(jobs.size(), 0);
         std::vector<u64> sizes(jobs.size(), 0);
@@ -572,19 +1013,31 @@ bool cookGame(const std::string& outPack, bool web) {
             std::string bytes;
             if (!readTextFile(projectDir + "/" + assetFilePath(jobs[i]), bytes)) return;
             sizes[i] = bytes.size();
-            done[i] = oggWav(bytes, quality, results[i]);
+            std::string why; // another kind of WAV goes in as it is
+            done[i] = encodeSound(bytes, codecs[i], results[i], why) && results[i].size() < bytes.size();
         });
-        u64 before = 0, after = 0;
-        size_t made = 0;
+        struct Total {
+            size_t files = 0;
+            u64 before = 0, after = 0;
+        };
+        std::map<std::string, Total> totals; // by codec
+        std::vector<std::pair<u64, size_t>> largest; // packed size, job
         for (size_t i = 0; i < jobs.size(); ++i) {
+            largest.emplace_back(done[i] ? results[i].size() : sizes[i], i);
             if (!done[i]) continue;
-            ++made;
-            before += sizes[i];
-            after += results[i].size();
-            oggBytes[jobs[i]] = std::move(results[i]);
+            Total& t = totals[soundCodecText(codecs[i])];
+            ++t.files;
+            t.before += sizes[i];
+            t.after += results[i].size();
         }
-        MEALKIT_INFO("Cook: %zu of %zu WAV files as Ogg Vorbis q%u, %.1f MB -> %.1f MB", made, jobs.size(), quality,
-                     static_cast<double>(before) / (1024.0 * 1024.0), static_cast<double>(after) / (1024.0 * 1024.0));
+        for (const auto& [codec, t] : totals)
+            MEALKIT_INFO("Cook (%s): %zu of %zu WAV files as %s, %.1f MB -> %.1f MB", targetName(target), t.files, jobs.size(), codec.c_str(), megabytes(t.before), megabytes(t.after));
+        std::sort(largest.begin(), largest.end(), [](const auto& a, const auto& b) { return a.first != b.first ? a.first > b.first : a.second < b.second; });
+        if (largest.size() > 10) largest.resize(10);
+        for (const auto& [bytes, i] : largest)
+            MEALKIT_INFO("Cook (%s):   %8.2f MB  %s  %s", targetName(target), megabytes(bytes), done[i] ? soundCodecText(codecs[i]).c_str() : "as it is", jobs[i].c_str());
+        for (size_t i = 0; i < jobs.size(); ++i)
+            if (done[i]) soundBytes[jobs[i]] = std::move(results[i]);
     }
     // Desktop cook: compressedSprites PNGs as BC7 under the same path (render::SpriteTextures goes by content). Not for browsers, which
     // download the pack and may lack BC7
@@ -620,7 +1073,7 @@ bool cookGame(const std::string& outPack, bool web) {
         for (const std::string& p : reached) {
             const bool half = endsWith(p, ".png") &&
                               std::any_of(halves.begin(), halves.end(), [&](const std::string& h) { return p == h || startsWith(p, h + "/"); });
-            if (half || endsWith(p, ".wav")) jobs.push_back(p);
+            if (half) jobs.push_back(p);
         }
         if (const std::string folder = parentDirectory(outPack); !folder.empty()) createDirectories(folder); // scratch PNGs go beside the pack
         std::vector<std::string> results(jobs.size());
@@ -631,8 +1084,7 @@ bool cookGame(const std::string& outPack, bool web) {
             std::string bytes;
             if (!readTextFile(file, bytes)) return;
             sizes[i] = bytes.size();
-            if (endsWith(jobs[i], ".wav")) done[i] = webWav(bytes, results[i]);
-            else done[i] = halfPng(file, outPack + "." + std::to_string(i) + ".tmp.png", results[i]) && results[i].size() < bytes.size();
+            done[i] = halfPng(file, outPack + "." + std::to_string(i) + ".tmp.png", results[i]) && results[i].size() < bytes.size();
         });
         u64 before = 0, after = 0;
         for (size_t i = 0; i < jobs.size(); ++i) {
@@ -641,7 +1093,7 @@ bool cookGame(const std::string& outPack, bool web) {
             after += results[i].size();
             webBytes[jobs[i]] = std::move(results[i]);
         }
-        MEALKIT_INFO("Cook (web): %zu of %zu WAV/PNG files made smaller, %.1f MB -> %.1f MB", webBytes.size(), jobs.size(),
+        MEALKIT_INFO("Cook (web): %zu of %zu PNG files made smaller, %.1f MB -> %.1f MB", webBytes.size(), jobs.size(),
                      static_cast<double>(before) / (1024.0 * 1024.0), static_cast<double>(after) / (1024.0 * 1024.0));
     }
 
@@ -695,10 +1147,10 @@ bool cookGame(const std::string& outPack, bool web) {
             continue;
         }
         if (const auto it = webBytes.find(p); it != webBytes.end()) {
-            pack.add(packed, it->second, false, chunk); // PNG and ADPCM don't shrink further
+            pack.add(packed, it->second, false, chunk); // PNGs don't shrink further
             continue;
         }
-        if (const auto it = oggBytes.find(p); it != oggBytes.end()) {
+        if (const auto it = soundBytes.find(p); it != soundBytes.end()) {
             pack.add(packed, it->second, false, chunk);
             continue;
         }
@@ -858,7 +1310,12 @@ int runCookMod(const std::string& folderIn) {
 
 #else
 
-bool cookGame(const std::string&, bool) {
+bool encodeSound(const std::string&, const SoundCodec&, std::string&, std::string& error) {
+    error = "encoding needs a development build";
+    return false;
+}
+
+bool cookGame(const std::string&, CookTarget) {
     MEALKIT_WARN("--cook needs a development build (build.bat), shipping builds don't read source assets");
     return false;
 }

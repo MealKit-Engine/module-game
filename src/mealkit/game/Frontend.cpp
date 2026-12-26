@@ -3,13 +3,67 @@
 #if MEALKIT_HAS_AUDIO
 #include "mealkit/audio/Audio.h"
 #endif
+#include "mealkit/asset/ModelCache.h"
+#include "mealkit/game/Cook.h"
 #include "mealkit/feedback/Feedback.h"
 #include "mealkit/platform/Paths.h"
+#include "mealkit/scene/Scene.h"
 
 namespace mealkit::game {
+namespace {
+
+// "Guard: Who goes there?" when the event has a speaker (audio 0.1.10 on) and the strings a name for them: speaker.<name>
+template <class Subtitle>
+std::string subtitleText(const loc::Strings& strings, const Subtitle& subtitle) {
+    if constexpr (requires { subtitle.speaker; })
+        if (const std::string name = "speaker." + subtitle.speaker; !subtitle.speaker.empty() && strings.has(name))
+            return strings.get(name) + ": " + strings.get(subtitle.key);
+    return strings.get(subtitle.key);
+}
+
+// The cook step's encoders for audio/encode (audio 0.1.13 on), so MkAudio can play a clip as it is shipped. Development builds only
+template <class Audio>
+void giveEncoder() {
+#if MEALKIT_ASSET_IMPORT
+    if constexpr (requires { Audio::setClipEncoder(nullptr); })
+        Audio::setClipEncoder([](const std::string& wav, const std::string& codec, std::string& out, std::string& error) {
+            SoundCodec parsed;
+            if (parseSoundCodec(codec, parsed)) return encodeSound(wav, parsed, out, error);
+            error = "codec is none, vorbis 1-10, opus 16-256 or adpcm";
+            return false;
+        });
+#endif
+}
+
+} // namespace
+
+
+#if MEALKIT_HAS_AUDIO
+void setSceneSounds(audio::Engine& audio, const scene::Scene& scene, asset::ModelCache& models) {
+    audio.setReverbZones(scene);
+    audio::SurfaceShapes shapes;
+    shapes.modelBounds = [&models](const std::string& path, Vec3& min, Vec3& max) {
+        const asset::Model* model = models.get(path);
+        if (!model) return false;
+        min = model->boundsMin;
+        max = model->boundsMax;
+        return true;
+    };
+    shapes.terrainHeight = [&models](const scene::Entity& terrain, f32 x, f32 z, f32& y) {
+        const asset::Terrain* t = models.terrain(scene::terrainFile(terrain));
+        return t && asset::terrainHeightAt(t->map, terrain.position, terrain.scale, x, z, &y);
+    };
+    audio.setSurfaces(scene, shapes);
+}
+#else
+void setSceneSounds(audio::Engine&, const scene::Scene&, asset::ModelCache&) {}
+#endif
 
 void Frontend::init(const FrontendConfig& config) {
     m_config = config;
+#if MEALKIT_HAS_AUDIO
+    giveEncoder<audio::Engine>();
+#endif
     m_actions.setUserFile(config.bindingsUserFile);
     m_actions.load();
     m_strings.load(config.language.empty() ? config.projectLanguage : config.language, config.projectLanguage);
@@ -70,7 +124,7 @@ void Frontend::update(f64 now, f64 dt, const Input& input, bool padAllowed, Game
 #if MEALKIT_HAS_AUDIO
     const std::vector<audio::Subtitle>& subtitles = m_config.audio->subtitles();
 #else
-    struct NoSubtitle { std::string key; };
+    struct NoSubtitle { std::string key, speaker; };
     const std::vector<NoSubtitle> subtitles; // no sound, so nothing to subtitle
 #endif
     const bool showSubtitles = m_hasSubtitleScreen && m_settings.values().gameplay.subtitles && !subtitles.empty();
@@ -83,7 +137,7 @@ void Frontend::update(f64 now, f64 dt, const Input& input, bool padAllowed, Game
     }
     m_subtitleVm.linesCount = 0;
     const size_t first = subtitles.size() > m_subtitleVm.lines.size() ? subtitles.size() - m_subtitleVm.lines.size() : 0;
-    for (size_t i = first; i < subtitles.size(); ++i) m_subtitleVm.lines[m_subtitleVm.linesCount++].text = m_strings.get(subtitles[i].key);
+    for (size_t i = first; i < subtitles.size(); ++i) m_subtitleVm.lines[m_subtitleVm.linesCount++].text = subtitleText(m_strings, subtitles[i]);
     m_actions.update(input, padAllowed ? m_pads.first() : PadState{}, ctx.keyboardAllowed, ctx.mouseAllowed, dt);
 }
 

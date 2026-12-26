@@ -56,6 +56,30 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <map>
+
+#if MEALKIT_TEST_OPUS
+#include "mealkit/audio/Audio.h"
+#endif
+
+#if MEALKIT_TEST_FRONT
+namespace mealkit::game {
+void eventFileNames(std::string_view text, std::vector<std::string>& out); // the cook step's own (src/mealkit/game/Cook.h)
+void addVoiceFiles(const std::vector<std::string>& all, const std::vector<std::string>& languages, std::vector<std::string>& refs);
+std::vector<std::string> missingClips(std::string_view text, const std::vector<std::string>& all, const std::vector<std::string>& languages = {});
+struct SoundCodec { // as in Cook.h
+    enum class Kind : u8 { Keep, Vorbis, Opus, Adpcm };
+    Kind kind = Kind::Keep;
+    u32 value = 0; // Vorbis: quality 1..10. Opus: kbit/s 16..256
+    bool operator==(const SoundCodec&) const = default;
+};
+bool parseSoundCodec(std::string_view text, SoundCodec& out);
+std::string soundCodecText(const SoundCodec& codec);
+std::map<std::string, SoundCodec> clipCodecs(std::string_view events, const std::vector<std::string>& all, const SoundCodec& platform, const SoundCodec& music,
+                                             std::vector<std::string>& messages);
+bool encodeSound(const std::string& wav, const SoundCodec& codec, std::string& out, std::string& error);
+}
+#endif
 
 using namespace mealkit;
 
@@ -135,6 +159,132 @@ TEST_CASE(game, module_kind_files_hashed) {
     TEST_CHECK(game::hashSimFiles() != first);
     setProjectRoot(before);
 }
+
+#if MEALKIT_TEST_FRONT
+// The cook step finds clips with spaces in their names, where the mixer reads them to the end of the line
+TEST_CASE(game, cook_event_file_names) {
+    std::vector<std::string> names;
+    game::eventFileNames("@format audio-events 3\r\n# clip old sounds/not this.wav\r\n\r\nevent step\r\nclip hard  sounds/step wood (old).wav \r\n"
+                         "volume 0.5\nroom.ir assets/sounds\\big hall.wav\nclips sounds/a.wav sounds/b.wav\nbus sfx\nclip last sounds/last one.wav",
+                         names);
+    const auto has = [&](const char* name) { return std::find(names.begin(), names.end(), name) != names.end(); };
+    TEST_CHECK(has("sounds/step wood (old).wav") && has("sounds/big hall.wav") && has("sounds/last one.wav"));
+    TEST_CHECK(!has("sounds/not this.wav") && !has("this.wav") && !has("sfx")); // a comment, and a word that is no file (it could be a folder)
+}
+
+// A clip in voices/ brings the recording of every language, or of those the project ships
+TEST_CASE(game, cook_voices) {
+    const std::vector<std::string> all = {"sounds/a.wav", "voices/en/guard/hurt.wav", "voices/ko/guard/hurt.wav", "voices/ko/guard/other.wav", "voices/old.wav"};
+    using Names = std::vector<std::string>;
+    Names refs = {"sounds/a.wav", "voices/guard/hurt.wav"};
+    game::addVoiceFiles(all, {}, refs);
+    TEST_CHECK(refs == Names({"sounds/a.wav", "voices/guard/hurt.wav", "voices/en/guard/hurt.wav", "voices/ko/guard/hurt.wav"}));
+    refs = {"voices/guard/hurt.wav"};
+    game::addVoiceFiles(all, {"ko"}, refs);
+    TEST_CHECK(refs == Names({"voices/guard/hurt.wav", "voices/ko/guard/hurt.wav"}));
+    refs = {"sounds/a.wav", "voices/old.wav"};
+    game::addVoiceFiles(all, {}, refs);
+    TEST_CHECK(refs.size() == 2); // named as it is
+    const Names missing = game::missingClips("@format audio-events 3\nevent hurt\nclips voices/guard/hurt.wav voices/old.wav\n# clips sounds/no.wav\n\n"
+                                             "event hall\r\nclips sounds/a.wav sounds/big hall.wav\r\nclip one sounds/big hall.wav\n"
+                                             "event last\ngrass.clips voices/guard/none.wav", all);
+    TEST_CHECK(missing == Names({"event hall: hall.wav", "event hall: sounds/big hall.wav", "event last: voices/guard/none.wav"}));
+    const char* other = "event other\nclips voices/guard/other.wav voices/guard/hurt.wav\n"; // other.wav is only Korean
+    TEST_CHECK(game::missingClips(other, all, {"en"}) == Names({"event other: voices/guard/other.wav"}) && game::missingClips(other, all, {"en", "ko"}).empty());
+    TEST_CHECK(game::missingClips("event wind\nsynth base wind\nbase.tone 400\ncurve storm base.tone 0:250 1:900\nsynth a ui\na.shape sine\n", all).empty()); // no files to miss
+}
+
+// Which codec a clip gets: the event's `compress`, its preset's, else the platform's
+TEST_CASE(game, cook_sound_codecs) {
+    using Codec = game::SoundCodec;
+    using Kind = Codec::Kind;
+    Codec codec;
+    for (const char* text : {"none", "adpcm", "vorbis 1", "vorbis 10", "opus 16", "opus 256"}) TEST_CHECK(game::parseSoundCodec(text, codec) && game::soundCodecText(codec) == text);
+    for (const char* text : {"", "auto", "vorbis", "vorbis 0", "vorbis 11", "opus 8", "opus 300", "opus 99999999999", "opus -32", "opus 32 1", "none 1", "mp3 5"})
+        TEST_CHECK(!game::parseSoundCodec(text, codec));
+
+    const std::vector<std::string> all = {"sounds/a.wav", "sounds/b.wav", "sounds/both.wav", "sounds/big hall.wav", "sounds/song.wav", "sounds/plain.wav",
+                                          "sounds/clash.wav", "sounds/bad.wav", "voices/en/hi.wav", "voices/ko/hi.wav"};
+    const char* events = "@format audio-events 3\npreset line\ncompress opus 32\nbus voice\n\npreset loud\nbase line\nvolume 1.5\n\n"
+                         "event hi\nbase loud\nclips voices/hi.wav\nsubtitle sub.hi\n\n"
+                         "event a\r\nclips sounds\\a.wav\r\ncompress vorbis 3\r\n\n"
+                         "event b\nbase line\ncompress auto\nclip one assets/sounds/b.wav\n\n"
+                         "event hall\nclip one sounds/big hall.wav\ncompress none\n\n"
+                         "event low\nclips sounds/both.wav\ncompress vorbis 2\n\nevent high\nclips sounds/both.wav sounds/song.wav\ncompress vorbis 8\n\n"
+                         "event plain\nclips sounds/plain.wav sounds/clash.wav\n\n"
+                         "event first\nclips sounds/clash.wav\ncompress opus 64\n\nevent second\nclips sounds/clash.wav\ncompress vorbis 9\n\n"
+                         "event bad\nclips sounds/bad.wav\ncompress adpcm\n\n"
+                         "music song\nstems sounds/song.wav sounds/clash.wav\n";
+    const Codec vorbis{Kind::Vorbis, 5};
+    std::vector<std::string> messages;
+    auto codecs = game::clipCodecs(events, all, vorbis, vorbis, messages);
+    const auto is = [&](const char* clip, const char* text) { return codecs.count(clip) && game::soundCodecText(codecs[clip]) == text; };
+    TEST_CHECK(is("voices/en/hi.wav", "opus 32") && is("voices/ko/hi.wav", "opus 32") && is("sounds/a.wav", "vorbis 3") && is("sounds/big hall.wav", "none"));
+    TEST_CHECK(is("sounds/both.wav", "vorbis 8") && is("sounds/song.wav", "vorbis 8")); // the best; a stem may have a Vorbis wish of an event
+    TEST_CHECK(!codecs.count("sounds/b.wav") && !codecs.count("sounds/plain.wav") && !codecs.count("sounds/bad.wav"));
+    TEST_CHECK(!codecs.count("sounds/clash.wav")); // Opus came first, but it is a stem: as music
+    TEST_CHECK(messages.size() == 2 && messages[0].find("event bad") == 0 && messages[1].find("sounds/clash.wav: event first wants opus 64, event second vorbis 9") == 0);
+    // Opus as the platform's codec: music stays what it was
+    codecs = game::clipCodecs(events, all, {Kind::Opus, 64}, vorbis, messages);
+    TEST_CHECK(is("sounds/clash.wav", "vorbis 5") && !codecs.count("sounds/plain.wav") && is("sounds/a.wav", "vorbis 3"));
+    TEST_CHECK(game::clipCodecs("event a\nclips sounds/a.wav\n\nmusic song\nstems sounds/song.wav\n", all, vorbis, vorbis, messages).empty()); // a file without the key
+}
+
+// What the encoders make: the same bytes twice, smaller, and a refusal with a reason
+TEST_CASE(game, cook_encode_sound) {
+    using Codec = game::SoundCodec;
+    using Kind = Codec::Kind;
+    std::string wav = "RIFF", out, again, error;
+    constexpr u32 kRate = 44100, kFrames = 44100;
+    const auto put = [&](u32 v, int bytes) {
+        for (int i = 0; i < bytes; ++i) wav += static_cast<char>(v >> (8 * i) & 0xFF);
+    };
+    put(36 + kFrames * 2, 4);
+    wav += "WAVEfmt ";
+    put(16, 4), put(1, 2), put(1, 2), put(kRate, 4), put(kRate * 2, 4), put(2, 2), put(16, 2);
+    wav += "data";
+    put(kFrames * 2, 4);
+    for (u32 i = 0; i < kFrames; ++i) put(static_cast<u32>(static_cast<i32>(std::sin(static_cast<f64>(i) * 440.0 * 6.283185307179586 / kRate) * 12000.0)), 2);
+    TEST_CHECK(game::encodeSound(wav, {}, out, error) && out == wav);
+    std::string opusBytes;
+    for (const Codec& codec : {Codec{Kind::Vorbis, 5}, Codec{Kind::Adpcm, 0}, Codec{Kind::Opus, 64}}) {
+        TEST_CHECK(game::encodeSound(wav, codec, out, error) && game::encodeSound(wav, codec, again, error) && out == again && out.size() < wav.size() / 3);
+        if (codec.kind == Kind::Opus) opusBytes = out;
+        TEST_CHECK(!game::encodeSound("not a sound", codec, again, error) && !error.empty());
+    }
+    // One second at 48 kHz: the last page ends at the pre-skip + 48000
+    TEST_CHECK(opusBytes.size() > 100 && opusBytes.compare(0, 4, "OggS") == 0 && opusBytes.compare(28, 8, "OpusHead") == 0);
+    if (opusBytes.size() <= 100) return;
+    const auto byte = [&](size_t at) { return static_cast<u32>(static_cast<u8>(opusBytes[at])); };
+    const u32 skip = byte(38) | byte(39) << 8;
+    const size_t last = opusBytes.rfind("OggS");
+    const u32 end = byte(last + 6) | byte(last + 7) << 8 | byte(last + 8) << 16;
+    TEST_CHECK(byte(37) == 1 && skip > 0 && end == skip + 48000 && (byte(last + 5) & 4) != 0);
+#if MEALKIT_TEST_OPUS // the runtime plays it, as long as the source was
+    TEST_CHECK(audio::Engine::playsOpus());
+    const std::string dir = executableDirectory() + "/test_cook_opus", before = projectRoot();
+    createDirectories(dir + "/assets/sounds");
+    TEST_CHECK(writeTextFile(dir + "/assets/sounds/a.wav", opusBytes) && writeTextFile(dir + "/assets/sounds.events", "@format audio-events 2\n\nevent a\nclips sounds/a.wav\n"));
+    setProjectRoot(dir);
+    audio::Engine engine;
+    audio::EngineDesc desc;
+    desc.noDevice = true;
+    TEST_CHECK(engine.init(desc));
+    const audio::Handle h = engine.play2D("a");
+    std::vector<f32> block(480 * engine.channels());
+    f32 peak = 0.0f;
+    int steps = 0;
+    for (; steps < 200 && (steps < 2 || engine.playing(h)); ++steps) {
+        engine.update(0.01);
+        engine.render(block.data(), 480);
+        for (const f32 v : block) peak = std::max(peak, std::fabs(v));
+    }
+    TEST_CHECK(peak > 0.1f && steps > 95 && steps < 110);
+    engine.shutdown();
+    setProjectRoot(before);
+#endif
+}
+#endif
 
 #if MEALKIT_TEST_FRONT // mod packs (ModPack.cpp) are front end sources
 // --make-mod: a folder of assets/... becomes a mod pack with its manifest; anything outside assets/ and models (which need the cook step) are

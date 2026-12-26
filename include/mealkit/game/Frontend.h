@@ -56,6 +56,10 @@ struct FrontendConfig {
     std::string viewTuningPath; // assets/view.tuning if empty
 };
 
+// What a match's sounds take from its scene, after GameInstance::start: reverb zones and floor materials (objects with a "surface" field; model
+// bounds and terrain heights come from `models`). The shipping exe and editor play call it, an empty scene clears both
+void setSceneSounds(audio::Engine& audio, const scene::Scene& scene, asset::ModelCache& models);
+
 class Frontend {
 public:
     Frontend() = default;
