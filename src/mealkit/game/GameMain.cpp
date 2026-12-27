@@ -618,7 +618,8 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
     feedback::Player feedback; // built without the audio module: no sound
     const audio::Engine* audioStats = nullptr;
 #endif
-    setEffectModels(feedback, models);
+    setEffectAssets(feedback, models);
+    feedback.setEffectRenderer(&renderer);
 #if MEALKIT_LIVE
     Vec3 aheadOfCamera; // of the last frame
     addEffectService(liveServer, feedback, [&aheadOfCamera] { return aheadOfCamera; }); // MkFx: an effect that isn't saved yet

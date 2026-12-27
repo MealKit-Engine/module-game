@@ -1,10 +1,11 @@
 #pragma once
 
-// What particle effects see of a running match: the surfaces they bounce off (`collide world`), the models they start on (`shape mesh`), and the
+// What particle effects see of a running match: the surfaces they bounce off (`collide world`), the models they start on and are drawn as, and the
 // camera and graphics preset that thin them out. The game loop and the editor's play mode call these. View side: the simulation is only read
 #include "mealkit/asset/ModelCache.h"
 #include "mealkit/feedback/Feedback.h"
 #include "mealkit/physics/PhysicsWorld.h"
+#include "mealkit/render/ModelDraw.h"
 #include "mealkit/render/Renderer.h"
 #if MEALKIT_LIVE
 #include "mealkit/live/Server.h"
@@ -13,12 +14,17 @@
 namespace mealkit::game {
 
 // models has to outlive the player
-inline void setEffectModels(feedback::Player& feedback, asset::ModelCache& models) {
+inline void setEffectAssets(feedback::Player& feedback, asset::ModelCache& models) {
     feedback.setEffectMeshes([&models](const std::string& file, std::vector<Vec3>& corners) {
         const asset::Model* model = models.get(file);
         if (!model || !model->valid) return false;
         corners = model->collisionTriangles;
         return !corners.empty();
+    });
+    feedback.setEffectModels([&models](render::DrawList& out, const std::string& file, Vec3 position, Quat rotation, f32 size, Color color) {
+        const asset::Model* model = models.get(file);
+        if (!model || !model->valid) return;
+        render::addModel(out, *model, model->lods[0], {position, color.value, rotation, {size, size, size}});
     });
 }
 
