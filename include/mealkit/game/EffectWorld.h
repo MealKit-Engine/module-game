@@ -1,0 +1,85 @@
+#pragma once
+
+// What particle effects see of a running match: the surfaces they bounce off (`collide world`), the models they start on (`shape mesh`), and the
+// camera and graphics preset that thin them out. The game loop and the editor's play mode call these. View side: the simulation is only read
+#include "mealkit/asset/ModelCache.h"
+#include "mealkit/feedback/Feedback.h"
+#include "mealkit/physics/PhysicsWorld.h"
+#include "mealkit/render/Renderer.h"
+#if MEALKIT_LIVE
+#include "mealkit/live/Server.h"
+#endif
+
+namespace mealkit::game {
+
+// models has to outlive the player
+inline void setEffectModels(feedback::Player& feedback, asset::ModelCache& models) {
+    feedback.setEffectMeshes([&models](const std::string& file, std::vector<Vec3>& corners) {
+        const asset::Model* model = models.get(file);
+        if (!model || !model->valid) return false;
+        corners = model->collisionTriangles;
+        return !corners.empty();
+    });
+}
+
+// Every frame, so it never points at a finished match. world: null outside a match
+inline void setEffectWorld(feedback::Player& feedback, const physics::PhysicsWorld* world) {
+    if (!world) {
+        feedback.setEffectWorld(nullptr);
+        return;
+    }
+    feedback.setEffectWorld([world](Vec3 from, Vec3 to, Vec3& position, Vec3& normal) {
+        physics::RayHit hit;
+        const Vec3 way = to - from;
+        if (lengthSq(way) < 1e-10f || !world->castRay(from, way, hit)) return false; // const-ok: no way, no hit
+        position = from + way * hit.fraction;
+        normal = hit.normal;
+        return true;
+    });
+}
+
+// The particles of the frame: only plays the camera sees; what is born next is thinned by its distance and the player's graphics preset
+inline void addEffects(feedback::Player& feedback, const render::Renderer& renderer, const render::FrameParams& frame, render::DrawList& out) {
+    constexpr f32 kShare[] = {0.4f, 0.7f, 1.0f}; // const-ok: Low, Medium, High
+    feedback.setEffectView(frame.cameraPos, kShare[std::min<u32>(renderer.qualityLevel(), 2)]);
+    const render::Frustum frustum = render::Frustum::fromViewProj(frame.viewProj);
+    feedback.addParticles(out, [&](Vec3 center, f32 radius) { return frustum.sphereVisible(center, radius); });
+}
+
+#if MEALKIT_LIVE
+// A point the camera looks at, far enough to see an effect there
+inline Vec3 aheadOf(const render::FrameParams& frame) {
+    const auto& m = frame.viewProj.m; // clip = v * viewProj: w grows ahead of the camera; without perspective only the reversed depth does
+    Vec3 way{m[0][3], m[1][3], m[2][3]};
+    if (lengthSq(way) < 1e-6f) way = Vec3{-m[0][2], -m[1][2], -m[2][2]}; // const-ok: no perspective
+    return lengthSq(way) > 0.0f ? frame.cameraPos + normalize(way) * 8.0f : frame.cameraPos; // const-ok: m
+}
+
+// MkFx shows an effect that isn't saved yet (docs/CONTRACTS.md): POST /<token>/effects/preview?name=<effect>, the text of the .fx file as the body (empty:
+// back to the file). It lasts feedback::Player::kEffectPreviewSeconds; and POST /<token>/effects/play?name=<effect> plays it in front of the camera
+inline void addEffectService(live::Server& server, feedback::Player& feedback, std::function<Vec3()> place) {
+    live::Service s;
+    s.name = "effects";
+    s.handle = [&feedback, place = std::move(place)](const live::Request& req) {
+        live::Response r;
+        const auto fail = [&r](int status, const std::string& error) {
+            r.status = status;
+            r.body = "{\"ok\":false,\"error\":" + live::jsonString(error) + "}";
+            return r;
+        };
+        std::string name;
+        if (req.query.rfind("name=", 0) == 0) name = req.query.substr(5); // letters, digits, _, - and /: nothing to decode
+        std::string error;
+        r.body = "{\"ok\":true}";
+        if (req.method == "POST" && req.path == "preview") return feedback.previewEffect(name, req.body, error) ? r : fail(400, error);
+        if (req.method == "POST" && req.path == "play" && !name.empty()) {
+            feedback.playEffect(name, place());
+            return r;
+        }
+        return fail(404, "unknown request");
+    };
+    server.addService(std::move(s));
+}
+#endif
+
+} // namespace mealkit::game
