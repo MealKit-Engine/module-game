@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mealkit/asset/Budget.h"
+#include "mealkit/asset/NavMeshSettings.h"
 #include "mealkit/core/Reflect.h"
 #include "mealkit/session/Session.h"
 #include "mealkit/platform/Paths.h"
@@ -99,6 +100,8 @@ MEALKIT_STRUCT(ProjectSettings) {
     // Simulation tick rate (goes into the content hash). Time values are written in seconds in data, so changing it doesn't require editing tuning/tables.
     // 60 improves responsiveness/collisions but doubles simulation CPU and input packets (not for games with thousands of objects)
     MEALKIT_FIELD(u32, tickRate, 30, "Simulation ticks per second (30 or 60)");
+    // How "Bake Navigation Mesh" makes assets/navmesh/<scene>.navmesh (asset/SceneNavMesh.h). Outside the hash: the baked file is in it
+    MEALKIT_VIEW_FIELD(asset::NavMeshBakeSettings, navmesh, {}, "Navigation mesh");
     MEALKIT_VIEW_FIELD(std::string, language, "ko", "Default language (assets/strings/<language>.txt)");
     // Automatic input delay adjustment (decided by the host; doesn't need to match per peer, so outside the hash). Currently PC (wired) values; other platforms per kind in stage 5
     // Crossplay (docs/ROADMAP.md stage 5): off = the host only takes players using its input kind (keyboard/mouse, gamepad, touch). Decided by the host, outside the hash

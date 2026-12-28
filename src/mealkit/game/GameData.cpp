@@ -1,13 +1,33 @@
 #include "mealkit/game/GameData.h"
 
 #include "mealkit/asset/ModelCache.h"
+#include "mealkit/asset/RootMotion.h"
+#include "mealkit/asset/SceneNavMesh.h"
 #include "mealkit/core/Log.h"
 #include "mealkit/data/Tables.h"
 #include "mealkit/platform/Paths.h"
 
 #include <algorithm>
+#include <string_view>
 
 namespace mealkit::game {
+namespace {
+
+// Curves the simulation moves characters by, when the game declared the table (MEALKIT_TABLE(asset::RootMotionRow, ...)). 0 = none
+u64 hashRootMotions(asset::ModelCache& models, const reflect::TableList* tables) {
+    if (!tables) return 0;
+    for (const reflect::TableInfo& t : *tables) {
+        if (std::string_view(t.rowType->name) != reflect::typeOf<asset::RootMotionRow>().name) continue; // by name: the list may come from the game DLL
+        asset::RootMotions motions;
+        if (!motions.load(models, t.path)) return 0;
+        Hasher h;
+        motions.hash(h);
+        return h.value;
+    }
+    return 0;
+}
+
+} // namespace
 
 std::string loadTuning(const reflect::TypeInfo& type, void* data, const std::string& path) {
     const std::string file = path.empty() ? findAsset(kDefaultTuningAsset) : path;
@@ -99,8 +119,8 @@ bool loadMatchData(const GameTypes& types, const MatchDataOptions& options, asse
                                   {types.projectSettingsType, out.gameProject.data()}, types.tables);
     // Per component (to report which one differs; the combined hash is the one above)
     u64* parts = out.contentParts;
-    parts[static_cast<u32>(session::ContentPart::Scene)] = out.scene.contentHash(types.objectTypes);
-    parts[static_cast<u32>(session::ContentPart::Models)] = models.hashModels(out.scene);
+    parts[static_cast<u32>(session::ContentPart::Scene)] = out.scene.contentHash(types.objectTypes) ^ asset::hashSceneNavMesh(out.scene);
+    parts[static_cast<u32>(session::ContentPart::Models)] = models.hashModels(out.scene) ^ hashRootMotions(models, types.tables);
     Hasher tuningHash, projectHash, tablesHash;
     if (types.tuningType) reflect::hashStruct(*types.tuningType, out.tuning.data(), tuningHash);
     reflect::hashStruct(reflect::typeOf<ProjectSettings>(), &out.project.settings, projectHash, reflect::kFieldView);
@@ -160,6 +180,8 @@ u64 contentHash(const scene::Scene& scene, asset::ModelCache& models, const scen
         reflect::hashStruct(*gameProject.type, gameProject.data, h, reflect::kFieldView);
     if (tables) data::hashTables(*tables, h);
     h.add(hashSimFiles());
+    if (const u64 navMesh = asset::hashSceneNavMesh(scene)) h.add(navMesh); // only when there is one, so other projects' hashes don't change
+    if (const u64 motions = hashRootMotions(models, tables)) h.add(motions);
     return h.value;
 }
 

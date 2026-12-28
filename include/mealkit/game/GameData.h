@@ -77,7 +77,7 @@ bool loadMatchData(const GameTypes& types, const MatchDataOptions& options, asse
 inline constexpr const char* kSimFileFolders[] = {"dialogue"};
 // Folders under assets/ with files of a kind the engine knows (docs/CODING_MODEL.md "Project folder layout")
 inline constexpr const char* kKindFolders[] = {"scenes", "prefabs", "models", "textures", "sounds", "voices", "effects", "ui", "fonts", "hrtf", "tables", "animation",
-                                               "cutscenes", "dialogue", "strings", "lut", "probes", "shaders", "terrain", "scripts"};
+                                               "cutscenes", "dialogue", "strings", "lut", "probes", "shaders", "terrain", "scripts", "navmesh"};
 // Folders under assets/ with files only an installed source module knows: assets/<module>/, e.g. hfsm (docs/MODULES.md "Files of a module's
 // own kind"). Nothing here can tell what they are for, so they are always packed and always in the content hash. Sorted by name.
 std::vector<std::string> moduleKindFolders();
@@ -86,7 +86,8 @@ u64 hashSimFiles();
 
 // Hash compared on connect: scene (parts affecting game results) + model files + tuning values
 // + project settings (engine ProjectSettings and game items that aren't MEALKIT_VIEW_FIELD) + simulation tables (MEALKIT_TABLE that aren't kTableView)
-// + simulation text files (hashSimFiles).
+// + simulation text files (hashSimFiles) + the scene's navmesh file (asset/SceneNavMesh.h) + root motion curves (asset/RootMotion.h), the last two
+// only for a game that has them.
 u64 contentHash(const scene::Scene& scene, asset::ModelCache& models, const scene::TypeList* gameTypes,
                 const reflect::TypeInfo* tuningType, const void* tuning, reflect::View project = {},
                 reflect::View gameProject = {}, const reflect::TableList* tables = nullptr);

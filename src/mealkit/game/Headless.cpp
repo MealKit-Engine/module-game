@@ -1,6 +1,9 @@
 #include "mealkit/game/Headless.h"
 
+#include "mealkit/asset/NavMeshBake.h"
+#include "mealkit/asset/SceneNavMesh.h"
 #include "mealkit/game/DevCommands.h"
+#include "mealkit/physics/PhysicsWorld.h"
 
 #if MEALKIT_HAS_NET
 #include "mealkit/net/Relay.h"
@@ -42,6 +45,39 @@ bool startRelaySession(HeadlessSession& session, const MatchOptions& o) {
 
 } // namespace
 #endif
+
+int bakeSceneNavMesh(const physics::PhysicsWorld& physics, const std::string& sceneName, const asset::NavMeshBakeSettings& settings, bool check) {
+    const std::string asset = asset::navMeshFileFor(sceneName);
+    if (asset.empty() || projectRoot().empty()) {
+        MEALKIT_ERROR("Navigation mesh: %s", asset.empty() ? "the match has no scene file" : "no project folder");
+        return 1;
+    }
+    std::vector<Vec3> triangles;
+    physics.staticTriangles(triangles);
+    const u32 count = static_cast<u32>(triangles.size() / 3);
+    asset::NavMeshFile file;
+    if (!asset::bakeNavMesh(triangles.data(), count, settings, file.mesh)) {
+        MEALKIT_ERROR("Navigation mesh: nothing walkable in scene %s (%u collision triangles), or the navmesh settings of mealkit.project don't work for it",
+                      sceneName.c_str(), count);
+        return 1;
+    }
+    file.geometry = asset::navMeshGeometry(triangles);
+    file.settings = asset::navMeshSettingsHash(settings);
+    const std::string bytes = file.write(), path = projectRoot() + "/" + assetFilePath(asset);
+    if (check) {
+        std::string old;
+        const bool same = readTextFile(path, old) && old == bytes;
+        if (!same) MEALKIT_ERROR("assets/%s is %s - bake it again (--bake-navmesh)", asset.c_str(), old.empty() ? "missing" : "out of date");
+        std::printf("NAVMESH %s %s polygons %u triangles %u\n", same ? "ok" : "stale", asset.c_str(), file.mesh.polyCount(), count);
+        return same ? 0 : 2;
+    }
+    if (!createDirectories(parentDirectory(path)) || !writeTextFile(path, bytes)) {
+        MEALKIT_ERROR("Cannot write %s", path.c_str());
+        return 1;
+    }
+    std::printf("NAVMESH baked %s polygons %u triangles %u bytes %zu\n", asset.c_str(), file.mesh.polyCount(), count, bytes.size());
+    return 0;
+}
 
 bool startHeadlessSession(HeadlessSession& session, const MatchOptions& o, u64 seed) {
 #if MEALKIT_HAS_NET
