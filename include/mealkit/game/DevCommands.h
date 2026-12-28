@@ -42,12 +42,13 @@ struct DevHost {
     std::function<reflect::View()> tuning; // game tuning values
     std::function<std::string(const std::string& path, const std::string& value)> setTuning; // returns why not, empty = ok (in memory only)
     std::function<std::string()> revertTuning;                                                 // back to the values the game started with
+    std::function<std::string()> reloadData; // tables and game.compose from their files; returns why not, empty = ok
     std::function<std::string()> perfJson;
     std::function<SimDebug*()> debug;
     std::function<std::string(const std::string& name)> capture; // returns the PNG path, empty = not possible
 };
 
-// help, state [path], tuning [path], tuning.set <path> <value>, tuning.revert, perf, log [lines], pause, resume, step, capture [name]
+// help, state [path], tuning [path], tuning.set <path> <value>, tuning.revert, reload, perf, log [lines], pause, resume, step, capture [name]
 void addBuiltinDevCommands(DevCommandTable& table, DevHost host);
 
 // JSON helpers (also used by --query)

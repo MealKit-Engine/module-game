@@ -693,7 +693,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         h.tuning = [&data] { return reflect::View{data.tuning.type(), data.tuning.data()}; };
         // Solo only: a value changed on one peer is a desync. Same path as the editor's solo play (GameInstance::setTuning), in memory
         const auto tuningBlocked = [&session]() -> std::string {
-            return session.playerCount() > 1 ? "tuning can't change while more than one player is in the match (desync)" : std::string();
+            return session.playerCount() > 1 ? "rules and tuning can't change while more than one player is in the match (desync)" : std::string();
         };
         h.setTuning = [&data, game, tuningBlocked](const std::string& path, const std::string& value) -> std::string {
             if (!data.tuning.type()) return "no tuning loaded";
@@ -712,6 +712,15 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
             reflect::fromText(*data.tuning.type(), data.tuning.data(), tuningAtStart);
             game->setTuning(data.tuning.data());
             return {};
+        };
+        h.reloadData = [game, tuningBlocked]() -> std::string {
+            if (!game->started()) return "no match is running";
+            if (const std::string why = tuningBlocked(); !why.empty()) return why;
+            std::vector<std::string> errors;
+            if (game->reloadData(errors)) return {};
+            std::string text;
+            for (const std::string& e : errors) text += (text.empty() ? "" : "; ") + e;
+            return text.empty() ? "this game reads its tables when a match starts" : text;
         };
         h.perfJson = [&perf] { return perf.json(); };
         h.debug = [game] { return game->started() ? game->debug() : nullptr; };
