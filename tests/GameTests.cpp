@@ -12,6 +12,9 @@
 #include "mealkit/core/Random.h"
 #include "mealkit/game/GameData.h"
 #include "mealkit/game/Gym.h"
+#include "mealkit/game/DevCommands.h"
+#include "mealkit/game/LiveData.h"
+#include "mealkit/game/Rounds.h"
 #include "mealkit/game/InputRecord.h"
 #include "mealkit/game/MatchService.h"
 #include "mealkit/game/ModPack.h"
@@ -600,6 +603,43 @@ TEST_CASE(game, gym_protocol) {
     TEST_CHECK(game::gym::actionByte(127.0f) == 127 && game::gym::actionByte(-1.0f) == 255 && game::gym::actionByte(999.0f) == 255);
     TEST_CHECK(game::gym::stateLine(3, 0xABull, {{1.0f, 2.5f}}, {0.5f}, true) ==
                "{\"ok\":true,\"tick\":3,\"hash\":\"00000000000000ab\",\"obs\":[[1,2.5]],\"reward\":[0.5],\"done\":true}");
+}
+
+TEST_CASE(game, round_log) {
+    game::RoundLog log;
+    const auto tick = [&](u32 t, u32 round, bool playing, u32 winner) { return log.afterTick(t, {round, playing, winner}); };
+    TEST_CHECK(tick(0, 0, false, game::kNoWinner).empty());
+    TEST_CHECK(tick(10, 1, true, game::kNoWinner).empty()); // starts
+    TEST_CHECK(tick(11, 1, true, game::kNoWinner).empty());
+    TEST_CHECK(tick(40, 1, false, 2) == "ROUND 1 ticks 30 winner 2");
+    TEST_CHECK(tick(41, 1, false, 2).empty()); // reported once
+    TEST_CHECK(tick(50, 2, true, game::kNoWinner).empty());
+    TEST_CHECK(tick(70, 3, true, game::kNoWinner) == "ROUND 2 ticks 20 winner -"); // straight into the next round
+    TEST_CHECK(tick(75, 3, false, 0) == "ROUND 3 ticks 5 winner 0");
+}
+
+TEST_CASE(game, live_rows) {
+    sim::Table<int> live;
+    live.ids = {"a", "b"};
+    live.rows = {1, 2};
+    sim::Table<int> edited; // b moved to the front and changed, a deleted, c new
+    edited.ids = {"b", "c"};
+    edited.rows = {20, 30};
+    game::updateRows(live, edited);
+    TEST_CHECK((live.ids == std::vector<std::string>{"a", "b", "c"}) && (live.rows == std::vector<int>{1, 20, 30}));
+}
+
+TEST_CASE(game, dev_command_reload) {
+    game::DevCommandTable table;
+    game::addBuiltinDevCommands(table, {});
+    TEST_CHECK(!table.run("reload").ok);
+    std::string why;
+    game::DevHost host;
+    host.reloadData = [&why] { return why; };
+    game::addBuiltinDevCommands(table, host);
+    TEST_CHECK(table.run("reload").ok);
+    why = "no match is running";
+    TEST_CHECK(!table.run("reload").ok && table.run("reload").text == why);
 }
 
 TEST_CASE(game, input_record) {

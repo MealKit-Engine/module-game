@@ -42,7 +42,8 @@ namespace mealkit::game {
 // 27: reflect::TypeInfo::validate (types the game DLL hands the editor grew a field; source compatible, rebuild only)
 // 29: systems::Info grew `kinds` and `after` (composition checks)
 // 30: GameModule::moduleWindows (windows and demos of source modules, mealkit/game/ModuleWindow.h)
-inline constexpr u32 kApiVersion = 30;
+// 31: GameInstance::reloadData (tables and game.compose edited during play), systems::Info grew files and named actions
+inline constexpr u32 kApiVersion = 31;
 
 struct PlayOptions {
     bool bot = false;    // scripted input (automated tests)
@@ -96,6 +97,14 @@ public:
 
     // Changes tuning values immediately (editor solo play). tuning is a value of type GameModule::tuningType.
     virtual void setTuning(const void* tuning) = 0;
+    // Reads the rule files again (the simulation's tables, assets/game.compose, dialogue) and puts them into the running match,
+    // between two ticks. Solo play only: on one peer it is a desync. Called after such a file was saved (editor) or by the dev command
+    // `reload`. true = applied. false with errors = the match goes on with the old rules; false without = the game applies them at the
+    // next match only (the default). Rows: mealkit/game/LiveData.h, composition: systems::Runner::reload.
+    virtual bool reloadData(std::vector<std::string>& errors) {
+        (void)errors;
+        return false;
+    }
     // Simulation state (editor [State] panel, read-only). Valid until the next update.
     virtual reflect::View stateView() const = 0;
     // Pause/rewind/shadow simulation (implemented by game::Simulation). nullptr if none.
