@@ -608,7 +608,9 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
     // Sound: default output device (runs without sound if none). Muted when the window loses focus (can be turned off in player settings)
 #if MEALKIT_HAS_AUDIO
     audio::Engine audio;
-    audio.init({project.settings.audioVoices, win.mute});
+    audio::EngineDesc sound{project.settings.audioVoices, win.mute};
+    sound.background = project.settings.soundStreaming;
+    audio.init(sound);
 #if MEALKIT_LIVE
     audio::addLiveService(liveServer, [&audio] { return &audio; }); // MkAudio: playback in the game, reload, status
 #endif
@@ -650,6 +652,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         c.settingsFile = playerFiles ? userFolderPath + "/" + settings::kSettingsFile : std::string();
         c.viewTuningType = module.viewTuningType ? module.viewTuningType() : nullptr; // reread when the file changes
         c.viewTuningPath = run.viewTuningPath;
+        front.ui().setImageStreaming(project.settings.uiImageStreaming, project.settings.modelStreamBudgetMs);
         front.init(c);
         if (win.openSettings) front.settings().open();
     }
