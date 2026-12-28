@@ -47,7 +47,7 @@ bool needsCook(const std::string& path) {
 
 // Files the simulation reads (they join the content hash): scenes, tuning, tables, dialogue, game.compose, a source module's own files
 bool readBySimulation(const std::string& path) {
-    for (const char* ext : {".scene", ".tuning", ".table", ".dialogue", ".compose", ".mkmodel"}) // a model's collision is part of the content hash
+    for (const char* ext : {".scene", ".tuning", ".table", ".dialogue", ".compose", ".navmesh", ".mkmodel"}) // a model's collision is part of the content hash
         if (endsWith(path, ext)) return true;
     if (path.find("/dialogue/") != std::string::npos) return true;
     for (const std::string& m : moduleKindFolders())

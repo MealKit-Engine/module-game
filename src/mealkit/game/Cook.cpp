@@ -3,6 +3,7 @@
 #include "mealkit/game/ModPack.h"
 
 #include "mealkit/asset/Cooked.h"
+#include "mealkit/asset/SceneNavMesh.h"
 #include "mealkit/render/Environment.h"
 #include "mealkit/render/Sprites.h"
 #include "mealkit/render/SurfaceCook.h"
@@ -310,7 +311,7 @@ void walk(const std::string& dir, const std::string& prefix, std::vector<std::st
 
 // Binary kinds: not scanned for references
 bool binary(std::string_view p) {
-    for (const char* ext : {".glb", ".png", ".jpg", ".jpeg", ".wav", ".ogg", ".hdr", ".otf", ".ttf", ".mkprobe", ".bin", ".cube"})
+    for (const char* ext : {".glb", ".png", ".jpg", ".jpeg", ".wav", ".ogg", ".hdr", ".otf", ".ttf", ".mkprobe", ".bin", ".cube", ".navmesh"})
         if (endsWith(p, ext)) return true;
     return false;
 }
@@ -968,6 +969,7 @@ bool cookGame(const std::string& outPack, CookTarget target) {
         const std::string p = queue.front();
         queue.pop_front();
         if (binary(p) || endsWith(p, ".gltf")) continue;
+        if (endsWith(p, ".scene")) reach(asset::navMeshFileFor(fileStem(p)), nullptr); // no text names it: it goes by the scene's name
         std::string text;
         if (!readTextFile(projectDir + "/" + assetFilePath(p), text)) continue;
         std::vector<std::string> refs;

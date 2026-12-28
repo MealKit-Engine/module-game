@@ -65,6 +65,9 @@ void printFinalState(const reflect::TypeInfo& type, const void* state); // --fin
 // label: pools, component stores); same path names whatever the layout
 std::FILE* openStateTrace(const std::string& path);
 void writeStateTrace(std::FILE* file, u32 tick, const reflect::TypeInfo& type, const void* state);
+// --bake-navmesh, --check-navmesh (asset/SceneNavMesh.h): bakes the static collision of a started match. Prints one "NAVMESH" line. Exit code:
+// 0 written or up to date, 2 the file is missing or differs (check), 1 nothing to bake or can't write
+int bakeSceneNavMesh(const physics::PhysicsWorld& physics, const std::string& sceneName, const asset::NavMeshBakeSettings& settings, bool check);
 // --query: one "QUERY {json}" line with the state and tuning fields (all, or only the paths/subtrees in paths)
 void printQuery(u32 tick, u64 hash, bool desynced, const reflect::TypeInfo& stateType, const void* state, const reflect::TypeInfo& tuningType,
                 const void* tuning, const std::vector<std::string>& paths);
@@ -300,6 +303,23 @@ int runHeadless(int argc, char** argv) {
     auto start = [&](World& world, const MatchInfo& match, u32 physicsThreads) {
         Game::startWorld(world, match, tuning, flatScene, models, physicsThreads);
     };
+    if (options.bakeNavMesh || options.checkNavMesh) {
+        if constexpr (requires(World& w, std::vector<Vec3>& t) { w.physics.staticTriangles(t); }) {
+            scene::Scene unnamed = flatScene;
+            unnamed.name.clear(); // the match starts without the file that is being replaced
+            MatchInfo match;
+            match.seed = 1;
+            match.playerCount = 1;
+            match.matchData = options.matchData;
+            match.loadouts.resize(1);
+            auto world = std::make_unique<World>();
+            Game::startWorld(*world, match, tuning, unnamed, models, options.physicsThreads);
+            return bakeSceneNavMesh(world->physics, data.scene.name, data.project.settings.navmesh, options.checkNavMesh);
+        } else {
+            MEALKIT_ERROR("--bake-navmesh: this game's World has no `physics` (physics::PhysicsWorld) to read the collision from");
+            return 1;
+        }
+    }
     std::unique_ptr<ScenarioRun> scenario;
     if (!options.testPath.empty()) { // after loading: tick times in seconds need the project's tick rate
         using State = std::remove_cvref_t<decltype(std::declval<World&>().state)>;

@@ -50,6 +50,8 @@ struct MatchOptions {
     bool query = false;           // --query: print one JSON line "QUERY {...}" (tick, hash, state and tuning fields) at the last tick
     std::vector<std::string> queryPaths; // --query-path <path>: only these fields or subtrees (repeatable); none = all
     bool writeKinds = false;      // --write-kinds: write build/editor/kinds.txt and systems.txt (for MkRender) and exit
+    bool bakeNavMesh = false;     // --bake-navmesh: write assets/navmesh/<scene>.navmesh from the match's static collision and exit
+    bool checkNavMesh = false;    // --check-navmesh: exit 2 when that file isn't what --bake-navmesh would write now
     bool updateExpected = false;  // --update-expected: rewrite the scenario's == values with the results
 };
 using HeadlessOptions = MatchOptions; // old name (defaults of game headless classes)
