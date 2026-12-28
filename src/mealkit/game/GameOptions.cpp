@@ -4,6 +4,7 @@
 
 #include "mealkit/core/Modules.h"
 #include "mealkit/core/Version.h"
+#include "mealkit/platform/Paths.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -56,6 +57,9 @@ void printGameUsage(const char* name, bool headless) {
                     "  --state-trace <file>   with --replay-inputs: write every state value (\"path value\", enums too) every N ticks, to compare a refactor by field name\n"
                     "  --state-trace-every <n> tick interval of --state-trace (default 30; the last tick is always written)\n"
                     "  --final-state          print the state numbers at the last tick (STATE path value)\n"
+                    "                         and each finished round (ROUND n ticks t winner side) if the game reports rounds (game/Rounds.h)\n"
+                    "  --bots <n>             offline: n scripted players in one match, no session (balance runs; confirmed bot commands are left out)\n"
+                    "  --project <folder>     read assets/ and modules/ from this project folder instead of the one the exe was built from\n"
                     "  --query                print one JSON line at the last tick: QUERY {\"tick\",\"hash\",\"state\":{path:text},\"tuning\":{...}} (needs --exit-tick)\n"
                     "  --query-path <path>    with --query: only this field or subtree (repeatable)\n"
                     "  --gym                  learning-agent environment: JSON lines on stdin/stdout (reset/step/close, game/Gym.h)\n");
@@ -171,6 +175,8 @@ bool parseGameArgs(int argc, char** argv, MatchOptions& o, WindowOptions* window
         else if (a == "--query" && headless) o.query = true;
         else if (a == "--query-path" && headless && next(v)) o.queryPaths.push_back(v);
         else if (a == "--gym" && headless) o.gym = true;
+        else if (a == "--bots" && headless && next(v)) o.bots = u32Of(v);
+        else if (a == "--project" && headless && next(v)) setProjectRoot(v);
         else if (a == "--any-build") o.anyBuild = true;
         else if (a == "--net-lag" && next(v)) o.netLagMs = static_cast<f32>(std::atof(v));
         else if (a == "--net-jitter" && next(v)) o.netJitterMs = static_cast<f32>(std::atof(v));

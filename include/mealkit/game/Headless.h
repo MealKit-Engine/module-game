@@ -11,6 +11,7 @@
 #include "mealkit/game/InputRecord.h"
 #include "mealkit/game/DesyncDump.h"
 #include "mealkit/game/ProjectSettings.h"
+#include "mealkit/game/Rounds.h"
 #include "mealkit/game/Scenario.h"
 #include "mealkit/game/Simulation.h"
 #include "mealkit/platform/Paths.h"
@@ -18,9 +19,8 @@
 #include "mealkit/scene/Scene.h"
 #if MEALKIT_HAS_NET
 #include "mealkit/net/Lockstep.h"
-#else
-#include "mealkit/session/LocalSession.h"
 #endif
+#include "mealkit/session/LocalSession.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -46,6 +46,7 @@
 //   static void botCommands(u32 tick, u8 player, session::Session&); // (optional) --bot confirmed commands (mealkit/sim/Commands.h)
 //   static void botLoadout(u8 player, session::Session&);       // (optional) bot match start data (mealkit/game/Loadout.h)
 //   static ... gymAction/gymObserve/gymReward/gymDone  // (optional) --gym learning-agent environment (game/Gym.h)
+//   static void round(const World&, game::RoundInfo&); // (optional) which round runs and who won the last (game/Rounds.h, balance runs)
 //   static void defaults(game::MatchOptions&, const ProjectSettingsType&); // (optional) port/player count/match data defaults
 namespace mealkit::game {
 
@@ -184,6 +185,53 @@ int verifyHeadless(const MatchOptions& options, u64 contentHash, Start&& start) 
     return ok ? 0 : 2;
 }
 
+// The line of a round that finished on this tick (game/Rounds.h), if the game reports rounds
+template <class Game, class World>
+void printRound(RoundLog& log, u32 tick, const World& world) {
+    if constexpr (requires(RoundInfo& info) { Game::round(world, info); }) {
+        RoundInfo info;
+        Game::round(world, info);
+        if (const std::string line = log.afterTick(tick, info); !line.empty()) std::printf("%s\n", line.c_str());
+    }
+}
+
+// --bots <n>: one World with n scripted players, without a session, as fast as it runs. The players get the match start data
+// Game::botLoadout gives them; Game::botCommands (debug commands that keep the command channel tested) are left out.
+template <class Game, class World, class Start>
+int runBots(const MatchOptions& options, u64 seed, Start&& start) {
+    using State = std::remove_cvref_t<decltype(std::declval<World&>().state)>;
+    MatchInfo match;
+    match.seed = seed;
+    match.playerCount = std::clamp(options.bots, 1u, static_cast<u32>(session::kMaxPlayers));
+    match.matchData = options.matchData;
+    match.loadouts.resize(match.playerCount);
+    if constexpr (requires(session::LocalSession& s) { Game::botLoadout(u8{0}, s); }) {
+        for (u32 p = 0; p < match.playerCount; ++p) {
+            session::LocalSession chooser; // only carries the choice
+            Game::botLoadout(static_cast<u8>(p), chooser);
+            if (chooser.startOffline(seed, options.matchData)) match.loadouts[p] = chooser.loadout(chooser.localPlayer());
+        }
+    }
+    auto world = std::make_unique<World>();
+    start(*world, match, options.physicsThreads);
+    HashLog hashLog;
+    if (!options.hashLogPath.empty() && !hashLog.open(options.hashLogPath)) return 1;
+    MEALKIT_INFO("Headless match: %u bot(s), match data %u", match.playerCount, match.matchData);
+    RoundLog rounds;
+    for (u32 t = 0; t <= options.exitTick; ++t) {
+        session::TickInputs inputs;
+        for (u32 p = 0; p < match.playerCount; ++p) inputs.players[p] = Game::botInput(t, static_cast<u8>(p));
+        world->step(inputs);
+        if (!options.hashLogPath.empty()) hashLog.write(t, world->hash());
+        if (options.finalState) printRound<Game>(rounds, t, *world);
+    }
+    hashLog.close();
+    printFinal(options.exitTick, world->hash(), false);
+    if (options.finalState) printFinalState(reflect::typeOf<State>(), &world->state);
+    std::fflush(stdout);
+    return 0;
+}
+
 template <class Game>
 int runHeadless(int argc, char** argv) {
     using World = typename Game::World;
@@ -211,6 +259,9 @@ int runHeadless(int argc, char** argv) {
         std::printf("Wrote %s and %s\n", path.c_str(), systemsPath.c_str());
         return 0;
     }
+#ifdef MEALKIT_VIEW_SYSTEMS // systems of modules' view code, which this exe is built without (cmake/MealKit.cmake)
+    systems::registerElsewhere(MEALKIT_VIEW_SYSTEMS);
+#endif
     MEALKIT_INFO("CPU: %s", cpuName().c_str()); // for recording determinism on other PCs
     GameTypes types;
     types.objectTypes = &reflect::moduleObjectTypes();
@@ -266,6 +317,8 @@ int runHeadless(int argc, char** argv) {
         return 1;
     }
 
+    if (options.bots) return runBots<Game, World>(options, options.seed ? options.seed : static_cast<u64>(std::time(nullptr)), start);
+
     HeadlessSession session;
     session.setContentHash(data.contentHash);
     if (!options.playerName.empty()) session.setLocalName(options.playerName);
@@ -317,6 +370,7 @@ int runHeadless(int argc, char** argv) {
     bool clientSeen = false;
     const f64 frameDt = static_cast<f64>(tickDt()) * Simulation<World>::kCatchUpTicks; // catch up as much as possible at once
     int exitCode = 0;
+    RoundLog rounds;
     u32 scenarioTick = 0; // ticks executed (onTick runs once per tick, from tick 0)
     f64 exitDeadline = 0.0;
     for (;;) {
@@ -357,7 +411,9 @@ int runHeadless(int argc, char** argv) {
                 return Game::botInput(tick, session.localPlayer());
             },
             [&](const World& world) {
-                if (scenario) scenario->afterTick(scenarioTick++, &world.state);
+                if (options.finalState && offline) printRound<Game>(rounds, scenarioTick, world);
+                if (scenario) scenario->afterTick(scenarioTick, &world.state);
+                ++scenarioTick;
             });
         // Simulated crash: only the first successor host, the moment it passes this tick (later successors don't crash)
         if (options.abortHostTick && session.isHost() && session.hostMigrations() == 1 && sim.started() &&

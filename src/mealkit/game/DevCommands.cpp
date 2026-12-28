@@ -160,6 +160,11 @@ void addBuiltinDevCommands(DevCommandTable& table, DevHost host) {
         if (const std::string error = host.revertTuning(); !error.empty()) return DevResult{false, error};
         return DevResult{true, "{\"ok\":true}"};
     });
+    table.add("reload", "reload: read the tables, game.compose and dialogue again into the running match (solo only)", [host](const std::vector<std::string>&) {
+        if (!host.reloadData) return DevResult{false, "not available"};
+        if (const std::string error = host.reloadData(); !error.empty()) return DevResult{false, error};
+        return DevResult{true, "{\"ok\":true}"};
+    });
     table.add("perf", "perf: latest performance numbers", [host](const std::vector<std::string>&) {
         if (!host.perfJson) return DevResult{false, "not available"};
         return DevResult{true, host.perfJson()};
