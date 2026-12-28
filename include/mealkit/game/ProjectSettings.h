@@ -129,14 +129,18 @@ MEALKIT_STRUCT(ProjectSettings) {
     // Reflection probes (docs/ROADMAP.md stage 2): number used per scene (extra probes are dropped) and cube face size (rounded down to a power of two)
     MEALKIT_VIEW_FIELD(u32, probeMaxCount, 8, "Reflection probes per scene (max)");
     MEALKIT_VIEW_FIELD(u32, probeSize, 128, "Reflection probe size (px)");
-    // Model streaming (asset::ModelCache::view, docs/DECISIONS.md 2026-12-16): models the view draws are read on a worker and uploaded within this budget
-    // per frame, a box shows until one is ready. Models the simulation uses are still read at match start. Off: drawing waits for each model
     // Mods (docs/DECISIONS.md 2026-12-16): mount the *.pak files in <user folder>/mods after the game's own packs. They change what the simulation
     // reads only if both sides have them (the content hash decides); skins and sounds need no match
     MEALKIT_VIEW_FIELD(bool, modsFolder, true, "Load packs from the mods folder");
     MEALKIT_VIEW_FIELD(bool, workshopMods, true, "Load the Steam Workshop mods the player subscribed to (needs modsFolder and the Steam backend)");
+    // Model streaming (asset::ModelCache::view, docs/DECISIONS.md 2026-12-16): models the view draws are read on a worker and uploaded within this budget
+    // per frame, a box shows until one is ready. Models the simulation uses are still read at match start. Off: drawing waits for each model
     MEALKIT_VIEW_FIELD(bool, modelStreaming, true, "Load models in the background (a box shows until ready)");
     MEALKIT_VIEW_FIELD(f32, modelStreamBudgetMs, 2.0f, "Model streaming: GPU upload time per frame (ms)");
+    // The same for the pictures of UI screens (ui::System::setImageStreaming; the budget above counts for them on its own) and for sounds and music
+    // (audio::EngineDesc::background). Off: the first frame that shows a picture waits for it, and the start of the game for all sounds without a bank
+    MEALKIT_VIEW_FIELD(bool, uiImageStreaming, true, "Load UI pictures in the background (their place is empty until ready)");
+    MEALKIT_VIEW_FIELD(bool, soundStreaming, true, "Load sounds and music in the background (one that isn't ready starts a moment later)");
     // Point lights (docs/ROADMAP.md stage 2): lights used per object (1..8). More makes the pixel shader heavier
     MEALKIT_VIEW_FIELD(u32, pointLightsPerObject, 4, "Point lights per object (1-8)");
     // Sun shadows (docs/ROADMAP.md stage 2, render::ShadowSettings): cascade count, map size of one cascade, shadow distance from the camera
