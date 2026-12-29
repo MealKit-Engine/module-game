@@ -39,6 +39,7 @@ struct Scene;
 }
 namespace game {
 class MatchService;
+class Moderation;
 }
 } // namespace mealkit
 
@@ -69,6 +70,8 @@ struct GameContext {
     ui::System& ui;
     // Player settings (mealkit/settings/Settings.h): read with values() (FOV etc., never put into the simulation), standard settings screen with open()
     settings::Service& settings;
+    // Chat and names without bad words, blocked players, reports (mealkit/game/Moderation.h): what others wrote goes through text() before it is shown
+    Moderation& moderation;
 
     // Values the engine sets every frame
     render::Viewport viewport{}; // game screen area (the scene view in the editor); in buildFrame the part of the view it is about
@@ -111,17 +114,17 @@ struct GameContext {
 };
 
 // Adding or removing a GameContext member breaks this declaration on purpose: add the service to ContextServices below (and to the
-// held list in MealKit/tools/check_context_access.ps1), then update the names below. 10 services + 9 per-frame values (+1 service with audio).
+// held list in MealKit/tools/check_context_access.ps1), then update the names below. 11 services + 9 per-frame values (+1 service with audio).
 namespace detail {
 [[maybe_unused]] inline void checkGameContextMembers(GameContext& c) {
 #if MEALKIT_HAS_AUDIO
-    auto& [m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20] = c;
-    (void)m1; (void)m20;
+    auto& [m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21] = c;
+    (void)m1; (void)m21;
 #else
-    auto& [m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19] = c;
+    auto& [m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20] = c;
     (void)m1;
 #endif
-    (void)m2; (void)m3; (void)m4; (void)m5; (void)m6; (void)m7; (void)m8; (void)m9; (void)m10; (void)m11; (void)m12; (void)m13; (void)m14; (void)m15; (void)m16; (void)m17; (void)m18; (void)m19;
+    (void)m2; (void)m3; (void)m4; (void)m5; (void)m6; (void)m7; (void)m8; (void)m9; (void)m10; (void)m11; (void)m12; (void)m13; (void)m14; (void)m15; (void)m16; (void)m17; (void)m18; (void)m19; (void)m20;
 }
 } // namespace detail
 
@@ -135,7 +138,7 @@ public:
           m_audio(ctx.audio),
 #endif
           m_feedback(ctx.feedback), m_actions(ctx.actions), m_strings(ctx.strings), m_ui(ctx.ui),
-          m_settings(ctx.settings) {}
+          m_settings(ctx.settings), m_moderation(ctx.moderation) {}
 
 private:
     ServiceScope<Window> m_window;
@@ -151,6 +154,7 @@ private:
     ServiceScope<const loc::Strings> m_strings;
     ServiceScope<ui::System> m_ui;
     ServiceScope<settings::Service> m_settings;
+    ServiceScope<Moderation> m_moderation;
 };
 
 } // namespace mealkit::game

@@ -4,6 +4,7 @@
 #include "mealkit/game/GameContext.h"
 #include "mealkit/game/GameData.h"
 #include "mealkit/game/MatchService.h"
+#include "mealkit/game/Moderation.h"
 #include "mealkit/game/PhotoMode.h"
 #include "mealkit/input/Actions.h"
 #include "mealkit/loc/Strings.h"
@@ -58,6 +59,7 @@ struct FrontendConfig {
     // View tuning (the game's ViewTuningType). If nullptr, the owner passes ctx.viewTuningData directly (editor)
     const reflect::TypeInfo* viewTuningType = nullptr;
     std::string viewTuningPath; // assets/view.tuning if empty
+    std::string userFolder;     // blocked players and reports (game/Moderation.h). If empty, kept for this run only
     PhotoModeConfig photo; // photoModeConfig(project settings, user folder)
 };
 
@@ -92,6 +94,7 @@ public:
     loc::Strings& strings() { return m_strings; }
     ui::System& ui() { return m_ui; }
     settings::Service& settings() { return m_settings; }
+    Moderation& moderation() { return m_moderation; }
     PhotoMode& photo() { return m_photo; }
     const PhotoMode& photo() const { return m_photo; }
 
@@ -105,6 +108,7 @@ private:
     loc::Strings m_strings;
     ui::System m_ui;
     settings::Service m_settings;
+    Moderation m_moderation;
     LiveTuning m_viewTuning;
     PhotoMode m_photo;
     ui::ScreenId m_subtitleScreen = ui::kNoScreen;

@@ -18,6 +18,7 @@
 #include "mealkit/game/InputRecord.h"
 #include "mealkit/game/MatchService.h"
 #include "mealkit/game/ModPack.h"
+#include "mealkit/game/Moderation.h"
 #include "mealkit/platform/Pack.h"
 #include "mealkit/game/Scenario.h"
 #if MEALKIT_TEST_FRONT // front end (bug reports, audio): not in the Linux/macOS headless build
@@ -334,6 +335,90 @@ TEST_CASE(game, lan_room_tag_and_host) {
     guest.leave();
     host.leave();
     looking.setBrowsing(false);
+}
+#endif
+
+TEST_CASE(game, word_filter) {
+    game::WordFilter words;
+    words.addText("# a comment\nfoo\nbarn*\n*muck*\n!muckle   # a real word\n*\xEC\x8B\x9C\xEB\xB0\x9C*\n!\xEC\x8B\x9C\xEB\xB0\x9C\xEC\xA0\x90*\ncaf\xC3\xA9\n");
+    TEST_CHECK(words.size() == 7);
+    const auto same = [&](const char* text) { return words.clean(text) == text && !words.finds(text); };
+    const auto becomes = [&](const char* text, const char* wanted) { return words.clean(text) == wanted && words.finds(text); };
+    TEST_CHECK(becomes("Foo!", "***!") && becomes("a foo, b", "a ***, b"));
+    TEST_CHECK(same("food") && same("xfoo") && same("fo") && same("") && same("of oo"));
+    TEST_CHECK(becomes("f.o.o", "*****") && becomes("f o o", "* * *") && becomes("f00", "***") && becomes("foooo", "*****"));
+    TEST_CHECK(same("if o o") && same("f o or") && same("f oo")); // words that only meet
+    TEST_CHECK(becomes("barney", "****ey") && same("abarn"));
+    TEST_CHECK(becomes("amuckx", "a****x") && same("a muckle") && becomes("muckle muck", "muckle ****"));
+    TEST_CHECK(becomes("CAFE", "****") && becomes("\xEF\xBD\x86oo", "***")); // accents, full width
+    TEST_CHECK(becomes("f\xE2\x80\x8Boo", "***"));                       // a character nobody sees
+    // Korean: inside a word, with a digit between, and the word that only begins like it
+    TEST_CHECK(becomes("\xEC\x95\x84\xEC\x8B\x9C\xEB\xB0\x9C\xEC\x95\x84", "\xEC\x95\x84**\xEC\x95\x84") && becomes("\xEC\x8B\x9C" "1\xEB\xB0\x9C", "***"));
+    TEST_CHECK(same("\xEC\x8B\x9C\xEB\xB0\x9C\xEC\xA0\x90\xEC\x9D\x80"));
+    TEST_CHECK(same("\xEB\x8B\xA4\xEC\x8B\x9C \xEB\xB0\x9C\xED\x91\x9C") && same("\xEB\x8B\xA4\xEC\x8B\x9C \xEB\xB0\x9C")); // "again, a talk"
+    TEST_CHECK(words.clean("\xFF\xFE foo") == "\xFF\xFE ***"); // broken bytes stay
+}
+
+#if MEALKIT_HAS_NET
+TEST_CASE(game, moderation) {
+    const std::string dir = executableDirectory() + "/test_moderation";
+    removeFile(dir + "/blocked_players.txt");
+    constexpr u16 kPort = 27941;
+    game::MatchServiceConfig config;
+    config.loopbackOnly = true;
+    config.announceRooms = false;
+    config.defaultPort = kPort;
+    game::MatchService host, guest;
+    config.playerName = "Mina";
+    host.init(config);
+    config.playerName = "Rude";
+    guest.init(config);
+    host.network().setInstallId(1);
+    guest.network().setInstallId(2);
+    TEST_CHECK(host.host() && guest.join("127.0.0.1"));
+    const auto pump = [&](auto&& done) {
+        for (const f64 until = nowSeconds() + 5.0; nowSeconds() < until && !done();) {
+            host.update(nowSeconds());
+            guest.update(nowSeconds());
+            sleepSeconds(0.001);
+        }
+        return done();
+    };
+    TEST_CHECK(pump([&] { return guest.session().lobbyMembers().size() == 2; }));
+    TEST_CHECK(guest.session().sendChat("you fool") && pump([&] { return host.session().chatLog().size() == 1; }));
+    {
+        game::Moderation m;
+        m.init(dir);
+        TEST_CHECK(m.blockedMask(host.session()) == 0 && !m.setBlocked(host.session(), 0, true) && !m.setBlocked(host.session(), 5, true)); // not me, nobody there
+        TEST_CHECK(m.setBlocked(host.session(), 1, true) && m.blockedMask(host.session()) == 2 && m.blocked(host.session().chatLog()[0]));
+        // Reports: one per person, with what they wrote. A game's own function first
+        game::PlayerReport got;
+        m.setReportTo([&](const game::PlayerReport& r) { got = r; return true; });
+        TEST_CHECK(m.report(host, 0, game::ReportReason::Spam) == game::ReportResult::None);
+        TEST_CHECK(m.report(host, 1, game::ReportReason::Harassment) == game::ReportResult::Sent);
+        TEST_CHECK(got.name == "Rude" && got.chat.size() == 1 && got.chat[0] == "you fool" && !got.online);
+        TEST_CHECK(game::reportText(got).find("chat = you fool\n") != std::string::npos);
+        TEST_CHECK(m.report(host, 1, game::ReportReason::Spam) == game::ReportResult::Again);
+        m.words().add("fool");
+        TEST_CHECK(m.text("you fool") == "you ****");
+        m.setFilter(false);
+        TEST_CHECK(m.text("you fool") == "you fool");
+    }
+    // Another run, and they come back with another name: still blocked. Someone else with the old name isn't
+    guest.leave();
+    guest.session().setLocalName("Nice");
+    TEST_CHECK(pump([&] { return host.session().lobbyMembers().size() == 1; }) && guest.join("127.0.0.1") && pump([&] { return host.session().lobbyMembers().size() == 2; }));
+    game::Moderation again;
+    again.init(dir);
+    TEST_CHECK(again.blockedPeople().size() == 1 && again.blockedPeople()[0].name == "Rude");
+    TEST_CHECK(again.blockedMask(host.session()) == 2);
+    session::LobbyMember other;
+    other.name = "Rude";
+    other.person = 77;
+    TEST_CHECK(!again.blocked(other));
+    TEST_CHECK(again.report(host, 1, game::ReportReason::Other) == game::ReportResult::Saved && !listFiles(dir + "/reports", ".txt").empty());
+    TEST_CHECK(again.setBlocked(host.session(), 1, false) && again.blockedPeople().empty());
+    for (const std::string& f : listFiles(dir + "/reports", ".txt")) removeFile(dir + "/reports/" + f);
 }
 #endif
 
