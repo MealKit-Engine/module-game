@@ -652,6 +652,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         c.settingsFile = playerFiles ? userFolderPath + "/" + settings::kSettingsFile : std::string();
         c.viewTuningType = module.viewTuningType ? module.viewTuningType() : nullptr; // reread when the file changes
         c.viewTuningPath = run.viewTuningPath;
+        c.photo = photoModeConfig(project.settings, playerFiles ? userFolderPath : executableDirectory()); // automated runs leave the user folder alone
         front.ui().setImageStreaming(project.settings.uiImageStreaming, project.settings.modelStreamBudgetMs);
         front.init(c);
         if (win.openSettings) front.settings().open();
@@ -847,7 +848,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         if (exitDeadline > 0.0 && now >= exitDeadline) break;
 
         // Esc: games with menus use it themselves (pause/back). Games without menus quit (if the settings screen is open, it closes the screen)
-        if (!menus && input.keyPressed(key::Escape) && !front.settings().isOpen() && bugStep == BugStep::None) break;
+        if (!menus && input.keyPressed(key::Escape) && !front.settings().isOpen() && !front.photo().holdsInput() && bugStep == BugStep::None) break;
         if (input.keyPressed('V') && !front.ui().editingText()) renderer.setVsync(!renderer.vsync());
         if (input.keyPressed(key::F12)) renderer.requestCapture("screenshot.png");
         if (input.keyPressed(key::F11)) rhi::captureNextGpuFrame(); // --gpu-capture (does nothing without the tool)
@@ -977,7 +978,10 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         front.update(now, dt, input, window.focused(), ctx);
         for (const auto& [pressFrame, node] : win.uiPresses) // screen flow tests: press the widget on this frame (the game receives the action this frame)
             if (pressFrame == frameCount && !front.ui().pressAny(node)) MEALKIT_WARN("--ui-press: no widget '%s' at frame %u", node.c_str(), pressFrame);
-        game->update(ctx, dt);
+        PhotoMode& photo = front.photo();
+        const f64 gameDt = photo.gameDt(dt); // photo mode in solo play: 0, or one tick for a step
+        if (!photo.frozen() || gameDt > 0.0) game->update(ctx, gameDt);
+        front.afterGameUpdate(window);
         if (matches.takeQuit()) window.close(); // the game's [Quit]
 #if MEALKIT_HAS_AUDIO
         audio.setOcclusionWorld(game->started() ? game->physics() : nullptr); // every frame: never left pointing at a finished match
@@ -985,7 +989,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         audio.update(dt);
 #endif
         setEffectWorld(feedback, game->started() ? game->physics() : nullptr);
-        feedback.update(dt);
+        feedback.update(gameDt);
         if (game->captureDue()) renderer.requestCapture(win.capturePath.c_str());
         ++frameCount;
         const bool lastFrame = win.frames && frameCount >= win.frames;
@@ -1003,7 +1007,8 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
 #endif
             render::FrameParams frame;
             drawList.clear();
-            game->buildFrame(ctx, now, frame, drawList);
+            game->buildFrame(ctx, photo.gameTime(now), frame, drawList);
+            photo.apply(frame);
             addEffects(feedback, renderer, frame, drawList); // effects from the feedback table (drawn after opaque 3D)
 #if MEALKIT_LIVE
             aheadOfCamera = aheadOf(frame);
@@ -1011,7 +1016,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
             feedback.addDistortions(drawList); // rings from `shockwave` rows: only while one is alive
             if (project.settings.decals) feedback.addDecals(drawList); // pictures left by `decal` rows (needs Renderer::setDecals, applyRenderStyle)
             front.afterBuildFrame(frame);
-            frame.time = static_cast<f32>(std::fmod(now, 4096.0)); // wind sway (wraps within f32 precision)
+            frame.time = static_cast<f32>(std::fmod(photo.gameTime(now), 4096.0)); // wind sway (wraps within f32 precision)
 #if MEALKIT_DEBUG_UI
             if (debugUiShown) {
                 debugUi.newFrame();

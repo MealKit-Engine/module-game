@@ -21,6 +21,7 @@
 #include "mealkit/platform/Pack.h"
 #include "mealkit/game/Scenario.h"
 #if MEALKIT_TEST_FRONT // front end (bug reports, audio): not in the Linux/macOS headless build
+#include "mealkit/game/PhotoMode.h"
 #include "mealkit/game/BugReport.h"
 #include "mealkit/platform/ProcessPool.h"
 #include <chrono>
@@ -723,6 +724,78 @@ TEST_CASE(game, bug_report) {
     removeFile(zip);
     removeFile(extracted);
     removeFile(rec);
+}
+
+TEST_CASE(game, photo_mode) {
+    // The camera starts as the game's: same matrix, then flies
+    render::FrameParams frame;
+    frame.viewport = {0, 0, 1600, 900};
+    frame.cameraPos = {3, 2, -5};
+    frame.cameraForward = normalize(Vec3{0.4f, -0.3f, 1.0f});
+    const Mat4 projection = perspectiveReversedZ(0.9f, 16.0f / 9.0f, 0.1f, 400.0f);
+    frame.viewProj = lookAtLH(frame.cameraPos, frame.cameraPos + frame.cameraForward, {0, 1, 0}) * projection;
+    game::PhotoCamera camera;
+    TEST_CHECK(camera.take(frame));
+    render::FrameParams same = frame;
+    camera.apply(same);
+    f32 off = 0.0f;
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 4; ++c) off = std::max(off, std::fabs(same.viewProj.m[r][c] - frame.viewProj.m[r][c]));
+    TEST_CHECK(off < 1e-3f && length(same.cameraForward - frame.cameraForward) < 1e-4f);
+    TEST_CHECK(!camera.fly({}, {0, 0, 2.0f}, 3.0f) && std::fabs(length(camera.position - camera.start) - 2.0f) < 1e-4f);
+    TEST_CHECK(camera.fly({}, {0, 0, 5.0f}, 3.0f) && std::fabs(length(camera.position - camera.start) - 3.0f) < 1e-4f); // held at the limit
+    TEST_CHECK(!camera.fly({0, 9.0f}, {}, 0.0f) && camera.pitch > -1.56f); // never over the top
+    render::FrameParams flat = frame;
+    flat.viewProj = lookAtLH({0, 0, -10}, {0, 0, 0}, {0, 1, 0}) * orthographicReversedZ(5.0f, 1.6f, 0.0f, 100.0f);
+    TEST_CHECK(!game::PhotoCamera{}.take(flat)); // a 2D game keeps its camera
+
+    // The keys: time stands still from the press on, a step is one tick, and the press that closes it isn't the game's
+    const std::string root = executableDirectory() + "/test_photo", before = projectRoot();
+    createDirectories(root + "/assets");
+    TEST_CHECK(writeTextFile(root + "/assets/input.bindings", "@format bindings 1\n\naction photo.toggle\n  label P\n  keys P\n\naction photo.step\n  label N\n  keys N\n\n"
+                                                              "action ui.back\n  label B\n  keys Escape\n"));
+    setProjectRoot(root);
+    {
+        ui::System screens;
+        screens.init(nullptr, nullptr);
+        game::PhotoMode photo;
+        game::PhotoModeConfig config;
+        config.enabled = true;
+        photo.init(config, screens, nullptr);
+        Input input;
+        f64 now = 100.0;
+        const auto step = [&](bool toggled, bool alone = true) {
+            now += 0.1;
+            photo.update(now, 0.1, {input, PadState{}, true, true}, toggled, true, alone);
+            input.beginFrame();
+        };
+        step(false);
+        TEST_CHECK(!photo.active() && photo.gameDt(0.1) == 0.1 && photo.gameTime(now) == now);
+        step(true, false);
+        TEST_CHECK(!photo.active()); // others wait for nobody
+        input.setKey('P', true);
+        step(true);
+        TEST_CHECK(photo.active() && photo.frozen() && photo.holdsInput() && photo.gameDt(0.1) == 0.0);
+        const f64 stopped = photo.gameTime(now);
+        step(false);
+        TEST_CHECK(photo.active() && std::fabs(photo.gameTime(now) - stopped) < 1e-9); // the held key doesn't close it
+        input.setKey('P', false);
+        input.setKey('N', true);
+        step(false);
+        TEST_CHECK(std::fabs(photo.gameDt(0.1) - game::tickDt()) < 1e-6 && std::fabs(photo.gameTime(now) - stopped - game::tickDt()) < 1e-6);
+        step(false);
+        TEST_CHECK(photo.gameDt(0.1) == 0.0);
+        input.setKey(key::Escape, true);
+        step(false);
+        TEST_CHECK(!photo.active() && photo.holdsInput() && photo.gameDt(0.1) == 0.1);
+        step(false);
+        TEST_CHECK(photo.holdsInput()); // Escape is still down: the game would open its menu
+        input.setKey(key::Escape, false);
+        step(false);
+        TEST_CHECK(!photo.holdsInput() && now - photo.gameTime(now) > 0.35);
+    }
+    setProjectRoot(before);
+    removeFile(root + "/assets/input.bindings");
 }
 #endif
 

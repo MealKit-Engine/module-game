@@ -4,6 +4,7 @@
 #include "mealkit/game/GameContext.h"
 #include "mealkit/game/GameData.h"
 #include "mealkit/game/MatchService.h"
+#include "mealkit/game/PhotoMode.h"
 #include "mealkit/input/Actions.h"
 #include "mealkit/loc/Strings.h"
 #include "mealkit/platform/Gamepad.h"
@@ -25,7 +26,8 @@ class Window;
 //   front.init(config);                                  // read bindings/strings/UI/settings (calling again rereads)
 //   GameContext ctx = front.context(window, renderer, models, match);   // match: MatchService holding the session
 //   every frame: set ctx.viewport/allow flags → front.update(now, dt, input, padAllowed, ctx) → game.update(ctx, dt)
-//             → game.buildFrame → front.afterBuildFrame(frame) → after 3D front.renderUi(renderer)
+//             → front.afterGameUpdate → game.buildFrame → front.afterBuildFrame(frame) → after 3D front.renderUi(renderer)
+// Photo mode (front.photo()) decides the time game.update, feedback and game.buildFrame get: gameDt(dt), gameTime(now), no update at all while frozen.
 // Sound/feedback are created and updated by the owner (executable, editor). The editor shares them with the [Sound]/[Feedback] previews.
 namespace mealkit::game {
 
@@ -54,6 +56,7 @@ struct FrontendConfig {
     // View tuning (the game's ViewTuningType). If nullptr, the owner passes ctx.viewTuningData directly (editor)
     const reflect::TypeInfo* viewTuningType = nullptr;
     std::string viewTuningPath; // assets/view.tuning if empty
+    PhotoModeConfig photo; // photoModeConfig(project settings, user folder)
 };
 
 // What a match's sounds take from its scene, after GameInstance::start: reverb zones and floor materials (objects with a "surface" field; model
@@ -75,6 +78,8 @@ public:
     void update(f64 now, f64 dt, const Input& input, bool padAllowed, GameContext& ctx);
     // After game.buildFrame: world-space UI camera, sound listener position, feedback screen color (added to the frame's tint)
     void afterBuildFrame(render::FrameParams& frame);
+    // After game.update: photo mode holds the cursor, which the game may have let go
+    void afterGameUpdate(Window& window);
     // After 3D, before debug/editor UI
     void renderUi(render::Renderer& renderer);
 
@@ -82,6 +87,8 @@ public:
     loc::Strings& strings() { return m_strings; }
     ui::System& ui() { return m_ui; }
     settings::Service& settings() { return m_settings; }
+    PhotoMode& photo() { return m_photo; }
+    const PhotoMode& photo() const { return m_photo; }
 
 private:
     FrontendConfig m_config;
@@ -91,6 +98,7 @@ private:
     ui::System m_ui;
     settings::Service m_settings;
     LiveTuning m_viewTuning;
+    PhotoMode m_photo;
     ui::ScreenId m_subtitleScreen = ui::kNoScreen;
     SubtitlesVm m_subtitleVm;
     std::vector<render::PointLight> m_frameLights; // the game's lights + event lights of this frame
