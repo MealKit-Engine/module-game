@@ -47,6 +47,8 @@ class MatchService;
 // sim/ doesn't receive this (only World&). Add game UI/debug UI here as they appear (bump kApiVersion then).
 namespace mealkit::game {
 
+inline constexpr u32 kMaxLocalPlayers = 4; // players on one PC, and views of a frame (session::kMaxLocalPlayers)
+
 struct GameContext {
     Window& window; // window (cursor capture, focus). Game input is actions
     render::Renderer& renderer;
@@ -69,7 +71,7 @@ struct GameContext {
     settings::Service& settings;
 
     // Values the engine sets every frame
-    render::Viewport viewport{}; // game screen area (the scene view in the editor)
+    render::Viewport viewport{}; // game screen area (the scene view in the editor); in buildFrame the part of the view it is about
     bool keyboardAllowed = true; // editor: only when the game view has the keyboard
     bool mouseAllowed = true;
     // View tuning (the game's ViewTuningType value, assets/view.tuning). The engine rereads it when the file changes (even during multiplayer play).
@@ -79,6 +81,16 @@ struct GameContext {
     std::string userFolder;
     // Match scene (same as what's passed to start). Used for pre-match screens (background behind menus). May change next frame, so don't keep it
     const scene::Scene* scene = nullptr;
+    // Split screen (GameInstance::viewCount): in buildFrame which view to draw, 0 to viewCount - 1. View 0 is this PC's first player's
+    u32 view = 0, viewCount = 1;
+    // Input actions of the other players on this PC (actionsOf), by local player index
+    input::Actions* guestActions[kMaxLocalPlayers] = {};
+
+    // What a player on this PC presses. localPlayer: the index of session.localPlayerAt, not the player index. 0 is `actions`
+    input::Actions& actionsOf(u32 localPlayer) const {
+        MEALKIT_ASSERT(localPlayer == 0 || (localPlayer < kMaxLocalPlayers && guestActions[localPlayer]));
+        return localPlayer ? *guestActions[localPlayer] : actions;
+    }
 
     // Services outside this struct (modules a game adds to its preset, such as online): core/Services.h registry.
     // Including the module's header already needs the module in the build, and its owner provides it before game code runs.
@@ -99,17 +111,17 @@ struct GameContext {
 };
 
 // Adding or removing a GameContext member breaks this declaration on purpose: add the service to ContextServices below (and to the
-// held list in MealKit/tools/check_context_access.ps1), then update the names below. 10 services + 6 per-frame values (+1 service with audio).
+// held list in MealKit/tools/check_context_access.ps1), then update the names below. 10 services + 9 per-frame values (+1 service with audio).
 namespace detail {
 [[maybe_unused]] inline void checkGameContextMembers(GameContext& c) {
 #if MEALKIT_HAS_AUDIO
-    auto& [m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17] = c;
-    (void)m1; (void)m17;
+    auto& [m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20] = c;
+    (void)m1; (void)m20;
 #else
-    auto& [m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16] = c;
-    (void)m1; (void)m16;
+    auto& [m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19] = c;
+    (void)m1;
 #endif
-    (void)m2; (void)m3; (void)m4; (void)m5; (void)m6; (void)m7; (void)m8; (void)m9; (void)m10; (void)m11; (void)m12; (void)m13; (void)m14; (void)m15;
+    (void)m2; (void)m3; (void)m4; (void)m5; (void)m6; (void)m7; (void)m8; (void)m9; (void)m10; (void)m11; (void)m12; (void)m13; (void)m14; (void)m15; (void)m16; (void)m17; (void)m18; (void)m19;
 }
 } // namespace detail
 

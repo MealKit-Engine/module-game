@@ -92,6 +92,10 @@ public:
     // Player settings that reach both sessions
     void setCrossplay(bool allowed);
     void setLocalInputKind(session::InputKind kind);
+    // Players on this PC, 1 to session::kMaxLocalPlayers (split screen, a shared camera): in the menu or the lobby, for this and later sessions.
+    // False (nothing changed): more than the game takes (MatchServiceConfig::defaultMaxPlayers), no space in the room, or a match is running
+    bool setLocalPlayers(u32 count);
+    u32 localPlayers() const { return m_local.localPlayerCount(); }
 
     // From the menu (only when there's no session). false on failure, reason in error()
     bool playOffline();                                // solo: starts at the lobby (pick a loadout and start)

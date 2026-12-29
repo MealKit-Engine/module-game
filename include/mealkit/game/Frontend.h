@@ -13,6 +13,7 @@
 #include "mealkit/ui/Ui.h"
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace mealkit {
@@ -27,6 +28,7 @@ class Window;
 //   GameContext ctx = front.context(window, renderer, models, match);   // match: MatchService holding the session
 //   every frame: set ctx.viewport/allow flags → front.update(now, dt, input, padAllowed, ctx) → game.update(ctx, dt)
 //             → front.afterGameUpdate → game.buildFrame → front.afterBuildFrame(frame) → after 3D front.renderUi(renderer)
+// game::FrameViews (game/Views.h) does the part from game.buildFrame to the 3D, for one view or several (split screen)
 // Photo mode (front.photo()) decides the time game.update, feedback and game.buildFrame get: gameDt(dt), gameTime(now), no update at all while frozen.
 // Sound/feedback are created and updated by the owner (executable, editor). The editor shares them with the [Sound]/[Feedback] previews.
 namespace mealkit::game {
@@ -77,13 +79,16 @@ public:
     // padAllowed: whether to pass gamepad input (shipping exe: window focus, editor: when the game view has the keyboard)
     void update(f64 now, f64 dt, const Input& input, bool padAllowed, GameContext& ctx);
     // After game.buildFrame: world-space UI camera, sound listener position, feedback screen color (added to the frame's tint)
-    void afterBuildFrame(render::FrameParams& frame);
+    // view of count: split screen calls it for each in order (game::FrameViews does)
+    void afterBuildFrame(render::FrameParams& frame, u32 view = 0, u32 count = 1);
     // After game.update: photo mode holds the cursor, which the game may have let go
     void afterGameUpdate(Window& window);
     // After 3D, before debug/editor UI
     void renderUi(render::Renderer& renderer);
 
     input::Actions& actions() { return m_actions; }
+    // Gamepad slot of a player on this PC, -1 for none (game::assignPads): "connect a gamepad" on a screen
+    i32 padOf(u32 localPlayer) const { return m_padOf[localPlayer]; }
     loc::Strings& strings() { return m_strings; }
     ui::System& ui() { return m_ui; }
     settings::Service& settings() { return m_settings; }
@@ -94,6 +99,9 @@ private:
     FrontendConfig m_config;
     input::Actions m_actions;
     Gamepads m_pads;
+    input::Actions m_guests[kMaxLocalPlayers - 1]; // the other players on this PC: the same bindings, a gamepad each
+    bool m_guestsLoaded = false;
+    i32 m_padOf[kMaxLocalPlayers] = {-1, -1, -1, -1};
     loc::Strings m_strings;
     ui::System m_ui;
     settings::Service m_settings;
@@ -101,7 +109,8 @@ private:
     PhotoMode m_photo;
     ui::ScreenId m_subtitleScreen = ui::kNoScreen;
     SubtitlesVm m_subtitleVm;
-    std::vector<render::PointLight> m_frameLights; // the game's lights + event lights of this frame
+    std::vector<render::PointLight> m_frameLights[kMaxLocalPlayers]; // per view the game's lights + event lights of this frame
+    std::vector<std::pair<Vec3, Vec3>> m_ears; // several views: where each hears from and its direction
     bool m_hasSubtitleScreen = false;
 };
 

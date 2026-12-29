@@ -8,7 +8,9 @@
 #include "mealkit/feedback/Feedback.h"
 #include "mealkit/platform/Paths.h"
 #include "mealkit/platform/Window.h"
+#include "mealkit/game/Views.h"
 #include "mealkit/scene/Scene.h"
+#include "mealkit/session/Session.h"
 
 namespace mealkit::game {
 namespace {
@@ -67,6 +69,7 @@ void Frontend::init(const FrontendConfig& config) {
 #endif
     m_actions.setUserFile(config.bindingsUserFile);
     m_actions.load();
+    m_guestsLoaded = false;
     m_strings.load(config.language.empty() ? config.projectLanguage : config.language, config.projectLanguage);
     m_ui.closeAll();
     m_ui.init(config.renderer, &m_strings);
@@ -94,11 +97,13 @@ void Frontend::init(const FrontendConfig& config) {
 }
 
 GameContext Frontend::context(Window& window, render::Renderer& renderer, asset::ModelCache& models, MatchService& match) {
-    return GameContext{window, renderer, models, match.session(), match,
+    GameContext ctx{window, renderer, models, match.session(), match,
 #if MEALKIT_HAS_AUDIO
                        *m_config.audio,
 #endif
                        *m_config.feedback, m_actions, m_strings, m_ui, m_settings};
+    for (u32 p = 1; p < kMaxLocalPlayers; ++p) ctx.guestActions[p] = &m_guests[p - 1];
+    return ctx;
 }
 
 void Frontend::update(f64 now, f64 dt, const Input& input, bool padAllowed, GameContext& ctx) {
@@ -115,9 +120,21 @@ void Frontend::update(f64 now, f64 dt, const Input& input, bool padAllowed, Game
     // A captured cursor is hidden and held at the window center: it points at nothing, so the UI gets no mouse (a HUD panel in the middle
     // of the screen would otherwise take the mouse and the camera would only turn when a big move carried the pointer off it)
     const bool uiMouse = ctx.mouseAllowed && !ctx.window.cursorCaptured();
-    m_ui.update({&input, &m_actions, uiMouse, ctx.keyboardAllowed}, ctx.viewport, dt);
+    // The other players on this PC: a gamepad each, for the game and for screens
+    const u32 players = std::clamp(ctx.session.localPlayerCount(), 1u, kMaxLocalPlayers);
+    if (players > 1 && !m_guestsLoaded) {
+        m_guestsLoaded = true;
+        for (input::Actions& a : m_guests) a.setUserFile(m_config.bindingsUserFile), a.load();
+    }
+#if MEALKIT_HAS_AUDIO
+    m_config.audio->setMaxListeners(players); // here, so that it is in the lobby that the device opens again and not under the match's first sounds
+#endif
+    ui::FrameInput who[kMaxLocalPlayers];
+    who[0] = {&input, &m_actions, uiMouse, ctx.keyboardAllowed};
+    for (u32 p = 1; p < players; ++p) who[p] = {nullptr, &m_guests[p - 1], false, ctx.keyboardAllowed};
+    m_ui.update(who, players, ctx.viewport, dt);
     if (uiMouse && m_ui.wantsMouse()) ctx.mouseAllowed = false;
-    if (m_ui.wantsKeyboard()) ctx.keyboardAllowed = false;
+    if (players > 1 ? m_ui.wantsKeyboard(0) : m_ui.wantsKeyboard()) ctx.keyboardAllowed = false;
     // Typing in a text field: a window with no keyboard (Android) asks for the text itself (Window::setTextInput)
     if (m_ui.wantsKeyboard() && !ctx.window.textInputActive()) {
         std::string text;
@@ -126,6 +143,17 @@ void Frontend::update(f64 now, f64 dt, const Input& input, bool padAllowed, Game
     } else if (!m_ui.wantsKeyboard() && ctx.window.textInputActive()) {
         ctx.window.setTextInput(false, {}, 0);
     }
+    if (players > 1) {
+        bool connected[Gamepads::kSlots];
+        for (u32 s = 0; s < Gamepads::kSlots; ++s) connected[s] = m_pads.state(s).connected;
+        assignPads(connected, players, m_padOf);
+    } else {
+        for (i32& slot : m_padOf) slot = -1;
+        for (u32 s = 0; s < Gamepads::kSlots && m_padOf[0] < 0; ++s)
+            if (m_pads.state(s).connected) m_padOf[0] = static_cast<i32>(s);
+    }
+    const PadState none;
+    const auto padOf = [&](u32 p) -> const PadState& { return m_padOf[p] >= 0 ? m_pads.state(static_cast<u32>(m_padOf[p])) : none; };
     m_settings.update(&input, dt, &m_pads.first()); // settings screen actions (before game update)
     // Subtitles (accessibility): the standard subtitle screen while a sound with subtitles is playing
 #if MEALKIT_HAS_AUDIO
@@ -145,8 +173,15 @@ void Frontend::update(f64 now, f64 dt, const Input& input, bool padAllowed, Game
     m_subtitleVm.linesCount = 0;
     const size_t first = subtitles.size() > m_subtitleVm.lines.size() ? subtitles.size() - m_subtitleVm.lines.size() : 0;
     for (size_t i = first; i < subtitles.size(); ++i) m_subtitleVm.lines[m_subtitleVm.linesCount++].text = subtitleText(m_strings, subtitles[i]);
-    const PadState pad = padAllowed ? m_pads.first() : PadState{};
-    m_actions.update(input, photo ? PadState{} : pad, ctx.keyboardAllowed, ctx.mouseAllowed, dt);
+    const PadState pad = padAllowed ? padOf(0) : none;
+    m_actions.update(input, photo ? none : pad, ctx.keyboardAllowed, ctx.mouseAllowed, dt);
+    for (u32 p = 1; p < players; ++p) {
+        const settings::ControlSettings& c = m_settings.values().controls; // one set of look settings and keys for this PC
+        input::Actions& a = m_guests[p - 1];
+        a.setLookSettings(c.mouseSensitivity, c.padSensitivity, c.invertY, c.padInvertY);
+        a.setToggleHolds(c.toggleHolds);
+        a.update(input, photo || !padAllowed ? none : padOf(p), false, false, dt);
+    }
     if (m_photo.enabled()) {
         const settings::ControlSettings& c = m_settings.values().controls;
         const bool toggled = !photo && !m_ui.editingText() && !m_settings.isOpen() && m_actions.pressed("photo.toggle");
@@ -161,18 +196,27 @@ void Frontend::afterGameUpdate(Window& window) {
     if (m_photo.active() && window.focused()) window.setCursorCaptured(true);
 }
 
-void Frontend::afterBuildFrame(render::FrameParams& frame) {
-    m_ui.setCamera(frame.viewProj); // world-space UI: places what buildFrame added via drawAt on screen with this camera
+void Frontend::afterBuildFrame(render::FrameParams& frame, u32 view, u32 count) {
+    if (count > 1) m_ui.setCamera(view, frame.viewProj, frame.viewport);
+    else m_ui.setCamera(frame.viewProj); // world-space UI: places what buildFrame added via drawAt on screen with this camera
 #if MEALKIT_HAS_AUDIO
-    m_config.audio->setListener(frame.cameraPos, frame.cameraForward);
+    if (view == 0) m_ears.clear();
+    m_ears.emplace_back(frame.cameraPos, frame.cameraForward);
+    if (count <= 1) m_config.audio->setListener(frame.cameraPos, frame.cameraForward);
+    else if (view + 1 == count) { // a sound is heard by the nearest view
+        std::vector<audio::ListenerPose> poses;
+        for (const auto& [position, forward] : m_ears) poses.push_back({position, forward});
+        m_config.audio->setListeners(poses);
+    }
 #endif
     m_config.feedback->screenTint(frame.tintColor, frame.tintAmount);
     m_config.feedback->postKick(frame.post.bloomIntensity, frame.post.exposure);
     // Event lights after the game's own: the renderer reads this memory during the frame
-    m_frameLights.assign(frame.lights, frame.lights + frame.lightCount);
-    m_config.feedback->addLights(m_frameLights);
-    frame.lights = m_frameLights.data();
-    frame.lightCount = static_cast<u32>(m_frameLights.size());
+    std::vector<render::PointLight>& lights = m_frameLights[view];
+    lights.assign(frame.lights, frame.lights + frame.lightCount);
+    m_config.feedback->addLights(lights);
+    frame.lights = lights.data();
+    frame.lightCount = static_cast<u32>(lights.size());
 }
 
 void Frontend::renderUi(render::Renderer& renderer) {

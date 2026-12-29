@@ -79,6 +79,16 @@ void MatchService::setLocalInputKind(session::InputKind kind) {
     m_local.setLocalInputKind(kind);
 }
 
+bool MatchService::setLocalPlayers(u32 count) {
+    if (count == 0 || count > std::min(session::kMaxLocalPlayers, m_config.defaultMaxPlayers)) return false;
+    if (m_active.localPlayerCount() != count && !m_active.setLocalPlayers(count)) return false; // the one in use decides
+#if MEALKIT_HAS_NET
+    m_net.setLocalPlayers(count);
+#endif
+    m_local.setLocalPlayers(count);
+    return true;
+}
+
 bool MatchService::fail(const std::string& message) {
     m_error = message;
     MEALKIT_WARN("%s", message.c_str());
