@@ -7,6 +7,7 @@
 #include "mealkit/game/Cook.h"
 #include "mealkit/feedback/Feedback.h"
 #include "mealkit/platform/Paths.h"
+#include "mealkit/platform/Window.h"
 #include "mealkit/scene/Scene.h"
 
 namespace mealkit::game {
@@ -85,6 +86,9 @@ void Frontend::init(const FrontendConfig& config) {
 
     if (config.viewTuningType) m_viewTuning.open(*config.viewTuningType, config.viewTuningPath);
     else m_viewTuning.close();
+    PhotoModeConfig photo = config.photo;
+    photo.userFile = config.bindingsUserFile;
+    m_photo.init(photo, m_ui, config.renderer);
     m_subtitleScreen = ui::kNoScreen; // closed by closeAll
     m_hasSubtitleScreen = !findAsset(std::string("assets/") + kSubtitleScreen).empty();
 }
@@ -104,6 +108,9 @@ void Frontend::update(f64 now, f64 dt, const Input& input, bool padAllowed, Game
         ctx.viewTuningData = m_viewTuning.view();
     }
     m_pads.update(dt);
+    // Photo mode: the game and its screens see an idle player
+    const bool photo = m_photo.holdsInput(), keys = ctx.keyboardAllowed, mouse = ctx.mouseAllowed;
+    if (photo) ctx.keyboardAllowed = ctx.mouseAllowed = false;
     // The UI takes mouse/focus first (clicks on the UI aren't received by the game). Keyboard/gamepad navigation uses last frame's ui.* actions.
     // A captured cursor is hidden and held at the window center: it points at nothing, so the UI gets no mouse (a HUD panel in the middle
     // of the screen would otherwise take the mouse and the camera would only turn when a big move carried the pointer off it)
@@ -138,7 +145,20 @@ void Frontend::update(f64 now, f64 dt, const Input& input, bool padAllowed, Game
     m_subtitleVm.linesCount = 0;
     const size_t first = subtitles.size() > m_subtitleVm.lines.size() ? subtitles.size() - m_subtitleVm.lines.size() : 0;
     for (size_t i = first; i < subtitles.size(); ++i) m_subtitleVm.lines[m_subtitleVm.linesCount++].text = subtitleText(m_strings, subtitles[i]);
-    m_actions.update(input, padAllowed ? m_pads.first() : PadState{}, ctx.keyboardAllowed, ctx.mouseAllowed, dt);
+    const PadState pad = padAllowed ? m_pads.first() : PadState{};
+    m_actions.update(input, photo ? PadState{} : pad, ctx.keyboardAllowed, ctx.mouseAllowed, dt);
+    if (m_photo.enabled()) {
+        const settings::ControlSettings& c = m_settings.values().controls;
+        const bool toggled = !photo && !m_ui.editingText() && !m_settings.isOpen() && m_actions.pressed("photo.toggle");
+        m_photo.update(now, dt, {input, pad, keys, mouse, c.mouseSensitivity, c.padSensitivity, c.invertY, c.padInvertY}, toggled,
+                       ctx.session.state() == session::SessionState::Running, ctx.session.isOffline() || ctx.session.isReplay());
+        if (m_photo.holdsInput()) ctx.keyboardAllowed = ctx.mouseAllowed = false;
+        if (photo && !m_photo.active()) ctx.window.setCursorCaptured(false); // the game takes it again if it wants to
+    }
+}
+
+void Frontend::afterGameUpdate(Window& window) {
+    if (m_photo.active() && window.focused()) window.setCursorCaptured(true);
 }
 
 void Frontend::afterBuildFrame(render::FrameParams& frame) {
@@ -155,6 +175,8 @@ void Frontend::afterBuildFrame(render::FrameParams& frame) {
     frame.lightCount = static_cast<u32>(m_frameLights.size());
 }
 
-void Frontend::renderUi(render::Renderer& renderer) { m_ui.render(renderer); }
+void Frontend::renderUi(render::Renderer& renderer) {
+    if (!m_photo.hidesUi()) m_ui.render(renderer);
+}
 
 } // namespace mealkit::game

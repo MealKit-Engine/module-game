@@ -92,6 +92,11 @@ MEALKIT_STRUCT(ProjectSettings) {
     MEALKIT_VIEW_FIELD(std::string, voiceLanguages, {}, "Voice languages to ship (folders of assets/voices/, separated by spaces; empty: all)");
     // Replays (game/InputRecord.h): keeps input recordings in the user folder replays/ per match (4 players 30 min about 2 MB). 0 keeps none
     MEALKIT_VIEW_FIELD(u32, keepReplays, 20, "Replays kept in the user folder (0: do not record)");
+    // Photo mode (game/PhotoMode.h): the photo.* actions of input.bindings, a panel in ui/photo.ui, pictures in the user folder photos/
+    MEALKIT_VIEW_FIELD(bool, photoMode, false, "Photo mode (the action photo.toggle stops solo games and replays and frees the camera)");
+    MEALKIT_VIEW_FIELD(bool, photoModeOnline, false, "Photo mode in matches with other players too (the match goes on; the camera can look around corners)");
+    MEALKIT_VIEW_FIELD(f32, photoModeDistance, 10.0f, "Photo mode: how far the camera may leave its start (m, 0: no limit)");
+    MEALKIT_VIEW_FIELD(u32, photoModeScale, 2, "Photo mode: size of a picture, times the window's (1-4)");
     // Bug report bundles (game/BugReport.h): F9 makes a zip of input recording/log/screenshot in the user folder bugreports/. Included in shipping builds too
     MEALKIT_VIEW_FIELD(bool, bugReports, true, "F9 saves a bug report (input recording, log, screenshot)");
     // Style presets (docs/CODING_MODEL.md "Shader code"): only the view changes, so outside the hash. Material features are in the model's glTF extras
