@@ -51,8 +51,8 @@ struct FrontendConfig {
     // Where to apply the display items of player settings (window mode/size/vsync/frame limit). nullptr for the editor/automated runs
     Window* displayWindow = nullptr;
     FrameLimiter* limiter = nullptr;
-    std::string language;        // game text language (projectLanguage if empty)
-    std::string projectLanguage; // language from mealkit.project (default language for looking up missing keys)
+    std::string language;        // game text language. Empty: the player's system decides (startLanguage)
+    std::string projectLanguage; // language from mealkit.project: for a system language the game doesn't have, and for looking up missing keys
     bool lockQuality = false;    // mealkit.project qualityLock: the player's graphics preset is ignored
     std::string bindingsUserFile; // key file changed by the player. If empty, only project bindings
     std::string settingsFile;     // settings.ini. If empty, runs on defaults and doesn't save
@@ -66,6 +66,10 @@ struct FrontendConfig {
 // What a match's sounds take from its scene, after GameInstance::start: reverb zones and floor materials (objects with a "surface" field; model
 // bounds and terrain heights come from `models`). The shipping exe and editor play call it, an empty scene clears both
 void setSceneSounds(audio::Engine& audio, const scene::Scene& scene, asset::ModelCache& models);
+
+// The language a game starts in while the player picked none: the first of the system's (platform/System.h systemLanguages) that the game has in
+// assets/strings, "ko-KR" also as "ko". fallback when it has none of them
+std::string startLanguage(const std::vector<std::string>& wanted, const std::vector<std::string>& available, const std::string& fallback);
 
 class Frontend {
 public:
