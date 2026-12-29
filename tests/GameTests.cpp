@@ -357,6 +357,13 @@ TEST_CASE(game, word_filter) {
     TEST_CHECK(same("\xEC\x8B\x9C\xEB\xB0\x9C\xEC\xA0\x90\xEC\x9D\x80"));
     TEST_CHECK(same("\xEB\x8B\xA4\xEC\x8B\x9C \xEB\xB0\x9C\xED\x91\x9C") && same("\xEB\x8B\xA4\xEC\x8B\x9C \xEB\xB0\x9C")); // "again, a talk"
     TEST_CHECK(words.clean("\xFF\xFE foo") == "\xFF\xFE ***"); // broken bytes stay
+    // A folder of lists: every language counts, other files don't
+    const std::string dir = executableDirectory() + "/test_words";
+    TEST_CHECK(createDirectories(dir) && writeTextFile(dir + "/en.txt", "# list\nfool\n") && writeTextFile(dir + "/ko.txt", "*narr*\n") &&
+               writeTextFile(dir + "/notes.md", "good\n"));
+    game::WordFilter folder;
+    folder.addFolder(dir);
+    TEST_CHECK(folder.size() == 2 && folder.finds("fool") && folder.finds("narren") && !folder.finds("good"));
 }
 
 #if MEALKIT_HAS_NET

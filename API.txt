@@ -429,10 +429,11 @@
 +game/WordFilter.h:24 void WordFilter::add(std::string_view line)
 +game/WordFilter.h:25 void WordFilter::addText(const std::string& text)  // one line as in the file
 +game/WordFilter.h:26 void WordFilter::loadProject()  // a whole file
-+game/WordFilter.h:27 bool WordFilter::empty() const  // the project's lists and its modules', instead of what was there
-+game/WordFilter.h:28 u32 WordFilter::size() const
-+game/WordFilter.h:30 std::string WordFilter::clean(const std::string& text) const
-+game/WordFilter.h:31 bool WordFilter::finds(const std::string& text) const  // "*" for every letter of a bad word
++game/WordFilter.h:27 void WordFilter::addFolder(const std::string& folder)  // the project's lists and its modules', instead of what was there
++game/WordFilter.h:28 bool WordFilter::empty() const  // every <language>.txt in it
++game/WordFilter.h:29 u32 WordFilter::size() const
++game/WordFilter.h:31 std::string WordFilter::clean(const std::string& text) const
++game/WordFilter.h:32 bool WordFilter::finds(const std::string& text) const  // "*" for every letter of a bad word
  game/WorldSnapshot.h:14 struct WorldSnapshot
  game/WorldSnapshot.h:20 size_t WorldSnapshot::byteSize() const
  game/WorldSnapshot.h:23 template <class World> void saveSnapshot(const World& world, WorldSnapshot& out)

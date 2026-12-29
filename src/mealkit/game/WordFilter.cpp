@@ -117,15 +117,18 @@ void WordFilter::addText(const std::string& text) {
 void WordFilter::loadProject() {
     clear();
     std::vector<std::string> folders;
-    if (const std::string own = findAsset("assets/strings"); !own.empty()) folders.push_back(own);
+    if (const std::string own = findAsset("assets/strings"); !own.empty()) folders.push_back(own + "/words");
     if (const std::string modules = findAsset("modules"); !modules.empty())
-        for (const std::string& m : listDirectories(modules)) folders.push_back(modules + "/" + m + "/assets/strings");
-    for (const std::string& folder : folders)
-        for (const std::string& name : listFiles(folder, ".words")) {
-            std::string text;
-            if (readTextFile(folder + "/" + name, text)) addText(text);
-            else MEALKIT_WARN("Cannot read %s/%s", folder.c_str(), name.c_str());
-        }
+        for (const std::string& m : listDirectories(modules)) folders.push_back(modules + "/" + m + "/assets/strings/words");
+    for (const std::string& folder : folders) addFolder(folder);
+}
+
+void WordFilter::addFolder(const std::string& folder) {
+    for (const std::string& name : listFiles(folder, ".txt")) {
+        std::string text;
+        if (readTextFile(folder + "/" + name, text)) addText(text);
+        else MEALKIT_WARN("Cannot read %s/%s", folder.c_str(), name.c_str());
+    }
 }
 
 size_t WordFilter::match(const std::vector<Letter>& text, size_t from, const Entry& entry) {

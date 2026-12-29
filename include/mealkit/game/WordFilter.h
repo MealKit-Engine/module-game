@@ -9,7 +9,7 @@
 // Hides bad words in what players write (chat, names). View side only: every player's own copy does it, with their own setting
 // (settings gameplay.chatFilter), and what is sent stays as typed.
 //
-// The words are the project's: assets/strings/<language>.words, and the same file of its source modules. All languages count at once, because
+// The words are the project's: assets/strings/words/<language>.txt, and the same file of its source modules. All languages count at once, because
 // people write in each other's. One entry per line, "#" starts a comment:
 //   word        this word alone ("word" in "sword" stays)
 //   word*       words that begin with it; *word words that end with it; *word* anywhere (what Korean needs: words take endings)
@@ -24,6 +24,7 @@ public:
     void add(std::string_view line);          // one line as in the file
     void addText(const std::string& text);    // a whole file
     void loadProject();                       // the project's lists and its modules', instead of what was there
+    void addFolder(const std::string& folder); // every <language>.txt in it
     bool empty() const { return m_entries.empty(); }
     u32 size() const { return static_cast<u32>(m_entries.size()); }
 
