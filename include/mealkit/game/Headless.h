@@ -357,6 +357,10 @@ int runHeadless(int argc, char** argv) {
 #if MEALKIT_HAS_NET
     session.setAutoDelay(autoDelay);
 #endif
+    if (options.localPlayers != 1 && (options.localPlayers > std::max(1u, options.maxPlayers) || !session.setLocalPlayers(options.localPlayers))) {
+        MEALKIT_ERROR("--local-players %u: this game has room for %u on one PC", options.localPlayers, std::min(options.maxPlayers, session::kMaxLocalPlayers));
+        return 1;
+    }
     const u64 seed = options.seed ? options.seed : static_cast<u64>(std::time(nullptr));
     auto loadout = [&] {
         if (options.dedicated) return; // the server plays nobody
@@ -424,11 +428,13 @@ int runHeadless(int argc, char** argv) {
         const u32 tickBefore = sim.started() ? sim.nextTick() : 0;
         sim.update(
             session, frameDt,
-            [&](u32 tick) {
+            [&](u32 tick, u32 localPlayer) {
+                const u8 player = session.localPlayerAt(localPlayer);
                 if (options.dedicated) return session::PlayerInput{}; // the session ignores it: the server has no input
-                if constexpr (requires { Game::botCommands(tick, session.localPlayer(), session); })
-                    Game::botCommands(tick, session.localPlayer(), session);
-                return Game::botInput(tick, session.localPlayer());
+                if (player == session::kNoPlayer) return session::PlayerInput{};
+                if constexpr (requires { Game::botCommands(tick, player, session); })
+                    if (localPlayer == 0) Game::botCommands(tick, player, session);
+                return Game::botInput(tick, player);
             },
             [&](const World& world) {
                 if (options.finalState && offline) printRound<Game>(rounds, scenarioTick, world);

@@ -22,6 +22,7 @@
 #include "mealkit/game/Scenario.h"
 #if MEALKIT_TEST_FRONT // front end (bug reports, audio): not in the Linux/macOS headless build
 #include "mealkit/game/PhotoMode.h"
+#include "mealkit/game/Views.h"
 #include "mealkit/game/BugReport.h"
 #include "mealkit/platform/ProcessPool.h"
 #include <chrono>
@@ -1004,6 +1005,82 @@ void runFake(game::Simulation<FakeWorld>& sim, net::LockstepSession& session, u3
     for (u32 i = 0; i < ticks * 4 && sim.nextTick() < ticks; ++i) sim.update(session, 1.0 / 30.0, sample, onTick);
     TEST_CHECK(events == sim.nextTick() - before); // events go to the view side every tick
 }
+
+// Several players on one PC: each is asked for its input, and has its own not yet executed ones. The old sample(tick) plays the first one only
+TEST_CASE(game, simulation_local_players) {
+    net::LockstepSession session;
+    TEST_CHECK(session.setLocalPlayers(3));
+    session.startOffline(1, 0);
+    game::Simulation<FakeWorld> sim;
+    sim.start({}, 1.0f / 30.0f, [](FakeWorld& w, u32 threads) { w.reset(threads); });
+    u32 asked[session::kMaxLocalPlayers] = {}, wrong = 0;
+    const auto sample = [&](u32 tick, u32 localPlayer) {
+        ++asked[localPlayer];
+        net::PlayerInput in;
+        in.bytes[0] = static_cast<u8>(tick * 5 + localPlayer * 50);
+        return in;
+    };
+    const auto onTick = [](const FakeWorld&) {};
+    for (u32 i = 0; i < 100 && sim.nextTick() < 20; ++i) {
+        sim.update(session, 1.0 / 30.0, sample, onTick);
+        for (u32 p = 0; p < 3; ++p)
+            sim.forEachPendingInput([&](u32 target, const net::PlayerInput& in) {
+                if (in.bytes[0] != static_cast<u8>((target - session.inputDelay()) * 5 + p * 50)) ++wrong;
+            }, p);
+        sim.forEachPendingInput([&](u32, const net::PlayerInput&) { ++wrong; }, 3); // nobody
+    }
+    TEST_CHECK(sim.nextTick() == 20 && asked[0] == 20 && asked[1] == 20 && asked[2] == 20 && asked[3] == 0 && wrong == 0);
+    sim.update(session, 1.0 / 30.0, [](u32) { return net::PlayerInput{}; }, onTick);
+    TEST_CHECK(sim.nextTick() == 21);
+}
+
+// The number of players on this PC stays when the session changes, up to what the game takes
+#if MEALKIT_TEST_FRONT
+TEST_CASE(game, match_local_players) {
+    game::MatchServiceConfig config;
+    config.defaultMaxPlayers = 3;
+    game::MatchService matches;
+    matches.init(config);
+    TEST_CHECK(matches.localPlayers() == 1 && matches.setLocalPlayers(2) && !matches.setLocalPlayers(4) && !matches.setLocalPlayers(0));
+    TEST_CHECK(matches.localPlayers() == 2 && matches.playOffline() && matches.session().lobbyPlayerCount() == 2);
+    TEST_CHECK(matches.setLocalPlayers(3) && matches.session().lobbyPlayerCount() == 3); // in the lobby too
+    TEST_CHECK(matches.start() && matches.session().playerCount() == 3 && !matches.setLocalPlayers(1));
+    matches.leave();
+    TEST_CHECK(matches.localPlayers() == 3 && matches.setLocalPlayers(1));
+}
+
+TEST_CASE(game, split_views_and_pads) {
+    const render::Viewport whole{10.0f, 20.0f, 1280.0f, 721.0f};
+    TEST_CHECK(game::splitArea(whole, 0, 1).width == 1280.0f && game::splitArea(whole, 0, 1).x == 10.0f);
+    for (u32 count = 2; count <= 4; ++count)
+        for (u32 i = 0; i < count; ++i) {
+            const render::Viewport a = game::splitArea(whole, i, count);
+            TEST_CHECK(a.x >= whole.x && a.y >= whole.y && a.x + a.width <= whole.x + whole.width && a.y + a.height <= whole.y + whole.height);
+            TEST_CHECK(a.x == std::floor(a.x) && a.y == std::floor(a.y) && a.width > 600.0f && a.height > (count == 2 ? 700.0f : 350.0f));
+            for (u32 k = 0; k < i; ++k) { // they don't overlap
+                const render::Viewport b = game::splitArea(whole, k, count);
+                TEST_CHECK(a.x >= b.x + b.width || b.x >= a.x + a.width || a.y >= b.y + b.height || b.y >= a.y + a.height);
+            }
+        }
+
+    i32 pads[game::kMaxLocalPlayers] = {-1, -1, -1, -1};
+    const auto are = [&](i32 a, i32 b, i32 c, i32 d) { return pads[0] == a && pads[1] == b && pads[2] == c && pads[3] == d; };
+    game::assignPads({false, true, false, false}, 1, pads);
+    TEST_CHECK(are(1, -1, -1, -1));
+    game::assignPads({false, true, false, false}, 2, pads); // the second player joins: the only gamepad is theirs, the first has the keyboard
+    TEST_CHECK(are(-1, 1, -1, -1));
+    game::assignPads({true, true, false, false}, 2, pads); // one more: nobody's changes
+    TEST_CHECK(are(0, 1, -1, -1));
+    game::assignPads({true, true, false, false}, 3, pads);
+    TEST_CHECK(are(-1, 1, 0, -1));
+    game::assignPads({true, false, false, false}, 3, pads); // unplugged
+    TEST_CHECK(are(-1, -1, 0, -1));
+    game::assignPads({true, false, false, true}, 3, pads);
+    TEST_CHECK(are(-1, 3, 0, -1));
+    game::assignPads({true, false, false, true}, 1, pads);
+    TEST_CHECK(are(0, -1, -1, -1));
+}
+#endif
 
 TEST_CASE(game, simulation_shadow_and_rewind) {
     { // normal: the shadow simulation is quiet and rewinding and rerunning matches the recording

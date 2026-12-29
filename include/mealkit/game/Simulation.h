@@ -107,10 +107,11 @@ public:
 
     // My inputs sent but not yet executed (in target tick order): f(target tick, const session::PlayerInput&).
     // Used to draw my character moved ahead on screen only (hides input delay; the simulation is unchanged)
+    // localPlayer: which of the players on this PC (index of session.localPlayerAt)
     template <class F>
-    void forEachPendingInput(F&& f) const {
+    void forEachPendingInput(F&& f, u32 localPlayer = 0) const {
         for (const PendingInput& p : m_pending)
-            if (p.tick >= m_nextTick) f(p.tick, p.input);
+            if (p.tick >= m_nextTick && localPlayer < p.count) f(p.tick, p.inputs[localPlayer]);
     }
 
     bool captureDue() {
@@ -126,6 +127,8 @@ public:
     }
 
     // Every frame. sample(tick) → local input to send this tick (session::PlayerInput), onTick(world) → this tick's events to the view side.
+    // Several players on this PC: sample(tick, localPlayer) is asked for each, in order (0 to session.localPlayerCount() - 1). With sample(tick)
+    // only the first one plays
     template <class Sample, class OnTick>
     void update(session::Session& session, f64 dt, Sample&& sample, OnTick&& onTick) {
         if (!m_started || m_finished) return;
@@ -270,11 +273,18 @@ private:
         if (m_history) record(inputs, hash);
         onTick(*m_world); // tick events are cleared by the next step(), so they're moved to the view side right away every tick
 
-        const session::PlayerInput local = sample(m_nextTick);
+        PendingInput local;
         const u32 target = m_nextTick + session.inputDelay();
-        session.submitLocalInput(target, local);
+        local.tick = target;
+        if constexpr (std::is_invocable_v<Sample&, u32, u32>) {
+            local.count = std::clamp(session.localPlayerCount(), 1u, session::kMaxLocalPlayers);
+            for (u32 i = 0; i < local.count; ++i) local.inputs[i] = sample(m_nextTick, i);
+        } else {
+            local.inputs[0] = sample(m_nextTick);
+        }
+        session.submitLocalInputs(target, local.inputs, local.count);
         while (!m_pending.empty() && m_pending.front().tick <= m_nextTick) m_pending.pop_front(); // executed ticks
-        if (m_pending.empty() || m_pending.back().tick < target) m_pending.push_back({target, local});
+        if (m_pending.empty() || m_pending.back().tick < target) m_pending.push_back(local);
         if (m_options.capture && !m_captureDone && m_nextTick >= m_options.captureTick)
             m_captureDue = m_captureDone = true;
         const bool last = m_options.exitTick && m_nextTick >= m_options.exitTick;
@@ -437,8 +447,8 @@ private:
     HashLog m_hashLog;
 
     struct PendingInput {
-        u32 tick = 0;
-        session::PlayerInput input;
+        u32 tick = 0, count = 1; // players on this PC
+        session::PlayerInput inputs[session::kMaxLocalPlayers];
     };
     std::deque<PendingInput> m_pending; // my inputs sent but not yet executed
 };

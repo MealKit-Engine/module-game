@@ -44,7 +44,8 @@ namespace mealkit::game {
 // 30: GameModule::moduleWindows (windows and demos of source modules, mealkit/game/ModuleWindow.h)
 // 31: GameInstance::reloadData (tables and game.compose edited during play), systems::Info grew files and named actions
 // 32: scene::Scene grew `name`, MoveIntent the driven velocity, ProjectSettings the navmesh settings (layouts the editor and game DLL share)
-inline constexpr u32 kApiVersion = 33;
+// 34: several players on one PC (GameInstance::viewCount/viewArea, GameContext::view/actionsOf)
+inline constexpr u32 kApiVersion = 34;
 
 struct PlayOptions {
     bool bot = false;    // scripted input (automated tests)
@@ -61,6 +62,8 @@ struct PlayOptions {
     std::string desyncDumpDir;
     u32 desyncTestTick = 0; // if not 0, perturbs physics slightly before running this tick (--desync-test, desync diagnostics test)
 };
+
+render::Viewport splitArea(const render::Viewport& whole, u32 view, u32 count); // game/Views.h
 
 // One match: runs the deterministic simulation, local input, camera, drawing.
 class GameInstance {
@@ -82,7 +85,16 @@ public:
     virtual bool menus() const { return false; }
     // Every frame: camera input and running simulation ticks.
     virtual void update(GameContext& ctx, f64 dt) = 0;
-    // Fills the data to draw the scene (ctx.viewport area, local player is ctx.session.localPlayer()).
+    // Split screen: how many views this frame has (1 to kMaxLocalPlayers), asked every frame. buildFrame is called once for each, in order. The
+    // default, one view, is also what a shared camera wants. One view per player on this PC: `return started() ? ctx.session.localPlayerCount() : 1`
+    virtual u32 viewCount(const GameContext& ctx) const {
+        (void)ctx;
+        return 1;
+    }
+    // Where a view of several is in `whole`: halves for 2, quarters for 3 and 4 (game::splitArea)
+    virtual render::Viewport viewArea(const GameContext& ctx, const render::Viewport& whole, u32 view) const { return splitArea(whole, view, ctx.viewCount); }
+    // Fills the data to draw the scene (ctx.viewport area, local player is ctx.session.localPlayer()). With several views: view ctx.view, whose
+    // player is ctx.session.localPlayerAt(ctx.view); clocks that move with this call have to move for the first view only
     virtual void buildFrame(GameContext& ctx, f64 now, render::FrameParams& frame, render::DrawList& out) = 0;
 
     // The values below are also called before a match (menu/lobby/loading frames): return 0 or empty values when there's no match

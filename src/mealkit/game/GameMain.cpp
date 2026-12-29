@@ -35,6 +35,7 @@
 #include "mealkit/game/FrameStats.h"
 #include "mealkit/game/DesyncDump.h"
 #include "mealkit/game/Frontend.h"
+#include "mealkit/game/Views.h"
 #include "mealkit/game/GameData.h"
 #include "mealkit/game/GameOptions.h"
 #include "mealkit/game/InputRecord.h"
@@ -511,6 +512,8 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         c.online = online.available() ? &online : nullptr;
 #endif
         matches.init(c);
+        if (opt.localPlayers != 1 && !matches.setLocalPlayers(opt.localPlayers))
+            MEALKIT_FATAL("--local-players %u: this game has room for %u on one PC", opt.localPlayers, std::min(session::kMaxLocalPlayers, opt.maxPlayers));
     }
     session::Session& session = matches.session(); // offline/replay or network, same reference
 
@@ -680,7 +683,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
     bool consoleRunDone = false;
     std::string perfText;
 #endif
-    render::DrawList drawList;
+    FrameViews views;
     f64 lastTime = nowSeconds();
     FrameStats perf; // performance numbers (window title/F1/perf log, mealkit/game/FrameStats.h)
     Benchmark bench({win.benchmarkSeconds, win.benchmarkWarmup}); // --benchmark (accumulates perf batches)
@@ -1005,18 +1008,15 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
 #if MEALKIT_DEBUG_UI
             const u64 allocsBefore = alloc::threadCount();
 #endif
-            render::FrameParams frame;
-            drawList.clear();
-            game->buildFrame(ctx, photo.gameTime(now), frame, drawList);
-            photo.apply(frame);
-            addEffects(feedback, renderer, frame, drawList); // effects from the feedback table (drawn after opaque 3D)
+            views.build(*game, ctx, front, photo.gameTime(now), [&](render::FrameParams& frame, render::DrawList& list) {
+                addEffects(feedback, renderer, frame, list, ctx.view); // effects from the feedback table (drawn after opaque 3D)
+                feedback.addDistortions(list); // rings from `shockwave` rows: only while one is alive
+                if (project.settings.decals) feedback.addDecals(list); // pictures left by `decal` rows (needs Renderer::setDecals, applyRenderStyle)
+                frame.time = static_cast<f32>(std::fmod(photo.gameTime(now), 4096.0)); // wind sway (wraps within f32 precision)
+            });
 #if MEALKIT_LIVE
-            aheadOfCamera = aheadOf(frame);
+            aheadOfCamera = aheadOf(views.frame());
 #endif
-            feedback.addDistortions(drawList); // rings from `shockwave` rows: only while one is alive
-            if (project.settings.decals) feedback.addDecals(drawList); // pictures left by `decal` rows (needs Renderer::setDecals, applyRenderStyle)
-            front.afterBuildFrame(frame);
-            frame.time = static_cast<f32>(std::fmod(photo.gameTime(now), 4096.0)); // wind sway (wraps within f32 precision)
 #if MEALKIT_DEBUG_UI
             if (debugUiShown) {
                 debugUi.newFrame();
@@ -1065,11 +1065,10 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
                 }
                 ImGui::End();
             }
-            // Game code's debug::line/box/text (text only when the debug UI is on)
-            debug::flushDebugDraw(drawList, models.boxMesh(), frame, now, debugUiShown);
+            // Game code's debug::line/box/text (text only when the debug UI is on), in the first view
+            debug::flushDebugDraw(views.list(), models.boxMesh(), views.frame(), now, debugUiShown);
 #endif
-            const bool active = renderer.beginFrame(frame);
-            if (active) drawList.submit(renderer);
+            const bool active = views.draw(renderer);
             if (active) front.renderUi(renderer); // after 3D, before debug UI
 #if MEALKIT_DEBUG_UI
             if (debugUiShown) debugUi.render(renderer, active);

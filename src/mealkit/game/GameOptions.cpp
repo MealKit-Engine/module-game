@@ -24,6 +24,7 @@ void printGameUsage(const char* name, bool headless) {
                     "  --steam-join <lobby>   join a Steam lobby by id (invites from Steam join automatically)\n");
     std::printf("  --local                host on 127.0.0.1 only (same-PC testing)\n"
                 "  --players <n>          max players when hosting (default: the game's default, max 8)\n"
+                "  --local-players <n>    players on this PC, 1 to 4 (split screen; each further one plays with a gamepad)\n"
                 "  --auto-start <n>       host: start when n players are in the lobby%s\n"
                 "%s"
                 "  --match-data <n>       match setting chosen by the host and sent to everyone (the game decides; alias --bodies)\n"
@@ -149,6 +150,7 @@ bool parseGameArgs(int argc, char** argv, MatchOptions& o, WindowOptions* window
         } else if (a == "--relay" && next(v)) o.relayUrl = v;
         else if (a == "--local") o.loopbackOnly = true;
         else if (a == "--players" && next(v)) o.maxPlayers = u32Of(v);
+        else if (a == "--local-players" && next(v)) o.localPlayers = u32Of(v);
         else if (a == "--auto-start" && next(v)) o.autoStart = u32Of(v);
         else if (a == "--dedicated" && headless) o.dedicated = true, o.mode = MatchOptions::Mode::Host;
         else if ((a == "--match-data" || a == "--bodies") && next(v)) o.matchData = u32Of(v);
