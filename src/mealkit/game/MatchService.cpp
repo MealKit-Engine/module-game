@@ -343,6 +343,7 @@ void MatchService::update(f64 now) {
             if (online->lobbyState() == online::LobbyState::Failed) {
                 fail("The online lobby failed (see log)");
             } else if (online->lobbyState() == online::LobbyState::InLobby) { // lockstep session to the host's address (platform relay)
+                m_net.setUserId(online->localUserId());
                 if (online->isLobbyOwner()) {
                     m_net.hostWith(online->createTransport(), m_maxPlayers, m_config.inputDelay);
                     online->inviteFriends();

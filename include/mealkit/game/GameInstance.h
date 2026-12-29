@@ -45,7 +45,7 @@ namespace mealkit::game {
 // 31: GameInstance::reloadData (tables and game.compose edited during play), systems::Info grew files and named actions
 // 32: scene::Scene grew `name`, MoveIntent the driven velocity, ProjectSettings the navmesh settings (layouts the editor and game DLL share)
 // 34: several players on one PC (GameInstance::viewCount/viewArea, GameContext::view/actionsOf)
-inline constexpr u32 kApiVersion = 34;
+inline constexpr u32 kApiVersion = 35;
 
 struct PlayOptions {
     bool bot = false;    // scripted input (automated tests)
