@@ -8,6 +8,6 @@ engine 0.9
 kind view
 layer app
 requires asset 0.18 data 0.1 debug 0.1 feedback 0.8 input 0.1 live 0.1 loc 0.1 physics 0.1 render 0.22 rhi 0.1 scene 0.4.1 session 0.1.8 settings 0.2.1 sim 0.1 ui 0.7
-optional net 0.1.15 online 0.3 audio 0.1.19
+optional net 0.1.15 online 0.3 audio 0.1.20
 tags game
 summary Game boundary, main loop, match service, front end, cooking (splits into game-sim and game in step 4)
