@@ -649,6 +649,9 @@ TEST_CASE(game, vsync_given_option) {
     const game::WindowOptions on = parse({"--benchmark", "8", "--vsync", "1"});
     TEST_CHECK(on.windowGiven && on.vsyncGiven && on.vsync);
     TEST_CHECK(!parse({"--vsync", "0"}).vsync);
+    const game::WindowOptions fixed = parse({"--fixed-fps", "60"});
+    TEST_CHECK(fixed.fixedFps == 60.0 && !fixed.vsync && fixed.windowGiven);
+    TEST_CHECK(parse({"--vsync", "1", "--fixed-fps", "60"}).vsync);
 }
 
 // --make-mod with cooked models (mealkit_modcook writes the siblings): the siblings go into the pack, the glTF/HDR sources stay out, a missing or stale

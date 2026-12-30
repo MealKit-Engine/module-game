@@ -130,6 +130,7 @@ std::string Benchmark::report(const BenchmarkInfo& info, const BenchmarkResult& 
 
     appendf(out, "frame       %.2f ms avg (%.0f fps) | 1%% worst %.2f ms | worst %.2f ms\n", r.frameMs, r.fps, r.p99FrameMs,
             r.worstFrameMs);
+    if (info.loadSeconds > 0.0) appendf(out, "load        %.2f s from the start of the program to the match\n", info.loadSeconds);
     if (r.hasSim) appendf(out, "simulation  %.3f ms/tick\n", r.simMsPerTick);
     appendf(out, "draws       %.0f draw calls, %.0f instances (avg)\n", r.drawCalls, r.instances);
     if (info.lightsSubmitted > 0)
@@ -168,12 +169,13 @@ std::string Benchmark::report(const BenchmarkInfo& info, const BenchmarkResult& 
     return out;
 }
 
-std::string Benchmark::summaryLine(const BenchmarkResult& r) {
+std::string Benchmark::summaryLine(const BenchmarkResult& r, f64 loadSeconds) {
     std::string out;
     appendf(out, "BENCHMARK frames=%u avg=%.2fms p99=%.2fms worst=%.2fms sim=%.3fms gpu=%.2fms mem=%.0fMB gpumem=%.0fMB",
             r.frames, r.frameMs, r.p99FrameMs, r.worstFrameMs, r.simMsPerTick, r.hasGpuTime ? r.gpuMs : 0.0,
             mb(r.processMemoryPeak), mb(r.gpuMemoryPeak));
     if (r.hasAllocations) appendf(out, " allocs=%.2f/%llu", r.allocationsPerFrame, static_cast<unsigned long long>(r.allocationsMax));
+    if (loadSeconds > 0.0) appendf(out, " load=%.0fms", loadSeconds * 1000.0);
     return out;
 }
 
