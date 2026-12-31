@@ -157,6 +157,7 @@ void Frontend::update(f64 now, f64 dt, const Input& input, bool padAllowed, Game
     ui::FrameInput who[kMaxLocalPlayers];
     who[0] = {&input, &m_actions, uiMouse, ctx.keyboardAllowed};
     for (u32 p = 1; p < players; ++p) who[p] = {nullptr, &m_guests[p - 1], false, ctx.keyboardAllowed};
+    const bool wasTyping = m_ui.editingText(), menuKeys = ctx.keyboardAllowed;
     m_ui.update(who, players, ctx.viewport, dt);
 #if MEALKIT_HAS_AUDIO
     for (const ui::SoundCue& s : m_ui.sounds()) m_config.audio->play2D(s.event);
@@ -203,7 +204,8 @@ void Frontend::update(f64 now, f64 dt, const Input& input, bool padAllowed, Game
     const size_t first = subtitles.size() > m_subtitleVm.lines.size() ? subtitles.size() - m_subtitleVm.lines.size() : 0;
     for (size_t i = first; i < subtitles.size(); ++i) m_subtitleVm.lines[m_subtitleVm.linesCount++].text = subtitleText(m_strings, subtitles[i]);
     const PadState pad = padAllowed ? padOf(0) : none;
-    m_actions.update(input, photo ? none : pad, ctx.keyboardAllowed, ctx.mouseAllowed, dt);
+    // With the focus on a screen the game gets no keys, but the ui.* actions that move the focus do, except while typing
+    m_actions.update(input, photo ? none : pad, ctx.keyboardAllowed, ctx.mouseAllowed, dt, menuKeys && !wasTyping && !m_ui.editingText());
     for (u32 p = 1; p < players; ++p) {
         const settings::ControlSettings& c = m_settings.values().controls; // one set of look settings and keys for this PC
         input::Actions& a = m_guests[p - 1];
