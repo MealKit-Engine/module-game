@@ -22,11 +22,11 @@
 #include "mealkit/game/Moderation.h"
 #include "mealkit/platform/Pack.h"
 #include "mealkit/game/Scenario.h"
+#include "mealkit/game/Headless.h"
 #if MEALKIT_TEST_FRONT // front end (bug reports, audio): not in the Linux/macOS headless build
 #include "mealkit/game/PhotoMode.h"
 #include "mealkit/game/Views.h"
 #include "mealkit/game/Frontend.h"
-#include "mealkit/game/Headless.h"
 #include "mealkit/asset/ModelCache.h"
 #include "mealkit/feedback/Feedback.h"
 #if MEALKIT_HAS_AUDIO
