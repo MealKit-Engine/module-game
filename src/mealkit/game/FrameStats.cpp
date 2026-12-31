@@ -22,6 +22,7 @@ std::vector<std::string> items(const FrameSample& s) {
         if (n > 0) out.emplace_back(buf);
     };
     add(std::snprintf(buf, sizeof(buf), "%.0f fps %.2f ms (worst %.1f)", s.fps, s.frameMs, s.worstFrameMs));
+    if (s.hasCpuTime) add(std::snprintf(buf, sizeof(buf), "cpu %.2f ms", s.cpuMs));
     if (s.hasGpuTime) add(std::snprintf(buf, sizeof(buf), "gpu %.2f ms", s.gpuMs));
     if (s.hasGame) {
         add(std::snprintf(buf, sizeof(buf), "sim %.2f ms/tick", s.simMsPerTick));
@@ -69,6 +70,8 @@ bool FrameStats::update(f64 dt, const FrameSources& from) {
     ++m_frames;
     if (dt > m_worst) m_worst = dt;
     m_frameTimes.push_back(dt);
+    m_waitMs += from.idleSeconds * 1000.0;
+    if (from.renderer) m_waitMs += from.renderer->stats().waitMs;
     if (from.renderer && from.renderer->stats().gpuValid) {
         const render::RenderStats& rs = from.renderer->stats();
         m_gpuMs += rs.gpuFrameMs;
@@ -84,6 +87,12 @@ bool FrameStats::update(f64 dt, const FrameSources& from) {
     s.worstFrameMs = m_worst * 1000.0;
     s.p99FrameMs = frameMsPercentile(m_frameTimes, 99.0);
     s.fps = s.frameMs > 0.0 ? 1000.0 / s.frameMs : 0.0;
+#ifndef __EMSCRIPTEN__ // the browser waits for us
+    if (from.renderer) {
+        s.hasCpuTime = true;
+        s.cpuMs = std::clamp(s.frameMs - m_waitMs / m_frames, 0.0, s.frameMs);
+    }
+#endif
     if (from.game) {
         s.hasGame = true;
         s.simMsPerTick = from.game->takeSimMsPerTick();
@@ -128,7 +137,7 @@ bool FrameStats::update(f64 dt, const FrameSources& from) {
     }
 #endif
     m_sample = s;
-    m_elapsed = m_worst = 0.0;
+    m_elapsed = m_worst = m_waitMs = 0.0;
     m_frames = 0;
     m_frameTimes.clear();
     m_gpuMs = 0.0;
@@ -162,6 +171,10 @@ std::string FrameStats::json() const {
         std::snprintf(buf, sizeof(buf), ",\"render\":{\"drawCalls\":%u,\"instances\":%u,\"culled\":%u,\"vsync\":%s", s.drawCalls, s.instances,
                       s.culled, s.vsync ? "true" : "false");
         out += buf;
+        if (s.hasCpuTime) {
+            std::snprintf(buf, sizeof(buf), ",\"cpuMs\":%.3f", s.cpuMs);
+            out += buf;
+        }
         if (s.hasGpuTime) {
             std::snprintf(buf, sizeof(buf), ",\"gpuMs\":%.3f", s.gpuMs);
             out += buf;

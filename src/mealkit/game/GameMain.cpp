@@ -614,6 +614,11 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
 
     FrameLimiter limiter;
     limiter.setTargetFps(win.vsync ? 0.0 : win.fpsCap);
+    // A game nobody looks at leaves the processor and the graphics card to the others. Not in automated runs; with other players the
+    // simulation has to keep up, so it only slows down to the tick rate there
+    FrameLimiter backgroundLimiter;
+    f64 backgroundFps = 0.0;
+    const bool slowInBackground = !automated && !win.bot && !win.hidden && !win.noFocus && win.fixedFps <= 0.0;
 
     // Sound: default output device (runs without sound if none). Muted when the window loses focus (can be turned off in player settings)
 #if MEALKIT_HAS_AUDIO
@@ -854,7 +859,10 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
     const std::string bugFolder = project.settings.bugReports && (!automated || win.bugReportAt) ? userFolder(project.settings) : std::string();
     const std::string bugShot = bugFolder + "/" + kBugReportFolder + "/screenshot.png";
 
-    while (window.pumpMessages()) {
+    const scene::Scene sceneAreas = scene::undrawnObjects(scene, &reflect::moduleObjectTypes()); // decals and water are looked for in these every frame
+    f64 idleSeconds = 0.0; // the limiters' part of the last frame
+    // The wait for the graphics card comes first, then the input is read: what a player does shows a frame's wait sooner
+    while (renderer.waitForFrame(), window.pumpMessages()) {
         if (!win.playInput.empty()) playInput(window, win.playInput, frameCount);
         const f64 now = win.fixedFps > 0.0 ? (fixedTime += 1.0 / win.fixedFps) : nowSeconds();
         const f64 dt = std::min(now - lastTime, 0.25);
@@ -1022,13 +1030,13 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
 #if MEALKIT_DEBUG_UI
             const u64 allocsBefore = alloc::threadCount();
 #endif
-            renderer.setDecals(project.settings.decals || (ctx.scene && render::hasDecals(*ctx.scene))); // decal objects need no project setting
+            renderer.setDecals(project.settings.decals || render::hasDecals(sceneAreas)); // decal objects need no project setting
             views.build(*game, ctx, front, photo.gameTime(now), [&](render::FrameParams& frame, render::DrawList& list) {
                 addEffects(feedback, renderer, frame, list, ctx.view); // effects from the feedback table (drawn after opaque 3D)
                 feedback.addDistortions(list); // rings from `shockwave` rows: only while one is alive
                 if (project.settings.decals) feedback.addDecals(list); // pictures left by `decal` rows (needs Renderer::setDecals, applyRenderStyle)
-                if (ctx.scene) render::addSceneDecals(*ctx.scene, decalTextures, frame.cameraPos, list); // decal objects
-                if (ctx.scene) sceneWater.add(*ctx.scene, renderer, ctx.view, frame, list);
+                render::addSceneDecals(sceneAreas, decalTextures, frame.cameraPos, list); // decal objects
+                sceneWater.add(sceneAreas, renderer, ctx.view, frame, list);
                 frame.time = static_cast<f32>(std::fmod(photo.gameTime(now), 4096.0)); // wind sway (wraps within f32 precision)
                 applyViewStyle(project.settings, frame); // procedural sky, automatic exposure
             });
@@ -1097,12 +1105,20 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
 #endif
         }
 
+        const f64 idleFrom = nowSeconds();
         limiter.wait();
+        if (slowInBackground) {
+            const bool alone = session.isOffline() || session.state() != session::SessionState::Running;
+            const f64 fps = !window.minimized() && window.focused() ? 0.0 : !alone ? 60.0 : window.minimized() ? 15.0 : 30.0;
+            if (fps != backgroundFps) backgroundLimiter.setTargetFps(backgroundFps = fps);
+            backgroundLimiter.wait();
+        }
+        idleSeconds = nowSeconds() - idleFrom;
         MEALKIT_FRAME_MARK();
         if (lastFrame) break;
 
         // ---- Status in the window title (4Hz) ----
-        const bool perfSample = perf.update(dt, {&renderer, &session, audioStats, game});
+        const bool perfSample = perf.update(dt, {&renderer, &session, audioStats, game, idleSeconds});
         mem::endFrame(); // nothing from this frame's frame arena is used after this point
         if (loadedAt == 0.0 && game->started()) loadedAt = nowSeconds();
         if (benchmark && bench.frame(dt, game->started(), perfSample ? &perf.sample() : nullptr, frameAllocs)) {

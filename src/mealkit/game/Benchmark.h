@@ -36,6 +36,8 @@ struct BenchmarkResult {
     f64 seconds = 0.0;
     u32 frames = 0;
     f64 frameMs = 0.0, p99FrameMs = 0.0, worstFrameMs = 0.0, fps = 0.0;
+    bool hasCpuTime = false;
+    f64 cpuMs = 0.0; // main thread without its waits (FrameSample::cpuMs)
     bool hasSim = false;
     f64 simMsPerTick = 0.0;
     f64 drawCalls = 0.0, instances = 0.0; // averages
@@ -74,8 +76,8 @@ private:
     bool m_done = false;
     std::vector<f64> m_frameTimes;
     // Sum of period batches (weighted by period length)
-    f64 m_sampleSeconds = 0.0, m_simSeconds = 0.0, m_gpuSeconds = 0.0;
-    f64 m_sim = 0.0, m_draws = 0.0, m_instances = 0.0, m_gpu = 0.0;
+    f64 m_sampleSeconds = 0.0, m_simSeconds = 0.0, m_gpuSeconds = 0.0, m_cpuSeconds = 0.0;
+    f64 m_sim = 0.0, m_draws = 0.0, m_instances = 0.0, m_gpu = 0.0, m_cpu = 0.0;
     f64 m_gpuPass[render::kGpuPassCount] = {};
     u64 m_processPeak = 0, m_gpuPeak = 0, m_gpuBudget = 0;
     bool m_hasAllocs = false;
