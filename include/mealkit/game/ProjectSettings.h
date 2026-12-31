@@ -226,6 +226,19 @@ MEALKIT_STRUCT(ProjectSettings) {
     MEALKIT_VIEW_FIELD(bool, screenSpaceReflections, false, "Screen space reflections (shiny surfaces mirror what is on screen; about +1 ms)");
     MEALKIT_VIEW_FIELD(f32, screenSpaceReflectionsIntensity, 1.0f, "Screen space reflections: strength (0-2)");
     MEALKIT_VIEW_FIELD(f32, screenSpaceReflectionsDistance, 20.0f, "Screen space reflections: how far a reflection reaches (m)");
+    // Screen space traced GI (render::Renderer::setScreenSpaceGi): off by default, PBR only, quality High only, not in browsers
+    MEALKIT_VIEW_FIELD(bool, screenSpaceGi, false, "Screen space global illumination (lit surfaces color their surroundings, no volumes needed; quality High only, a costly effect)");
+    MEALKIT_VIEW_FIELD(f32, screenSpaceGiIntensity, 1.0f, "Screen space global illumination: strength (0-4)");
+    MEALKIT_VIEW_FIELD(f32, screenSpaceGiRadius, 4.0f, "Screen space global illumination: how far light bounces (m)");
+    MEALKIT_VIEW_FIELD(u32, screenSpaceGiRays, 2, "Screen space global illumination: rays per pixel (1-4)");
+    // Virtual sun shadows (render::Renderer::setVirtualShadows): off by default, drawn on top of the cascades; quality Low switches them off, not in browsers
+    MEALKIT_VIEW_FIELD(bool, virtualShadows, false, "Virtual sun shadows (sharp near the camera and far away; uses more video memory)");
+    MEALKIT_VIEW_FIELD(f32, virtualShadowTexel, 0.006f, "Virtual sun shadows: finest detail (m per texel)");
+    MEALKIT_VIEW_FIELD(u32, virtualShadowLevels, 4, "Virtual sun shadows: detail levels (1-6, each reaches twice as far as the one before)");
+    MEALKIT_VIEW_FIELD(u32, virtualShadowPages, 64, "Virtual sun shadows: most pages kept (1-256, about 1 MB of video memory each)");
+    // GPU culling (render::Renderer::setGpuCulling): off by default, the picture stays the same; not in browsers
+    MEALKIT_VIEW_FIELD(bool, gpuCulling, false, "GPU culling (the graphics card leaves out objects outside the view; helps scenes with thousands of objects)");
+    MEALKIT_VIEW_FIELD(bool, gpuOcclusionCulling, true, "GPU culling: also leave out objects hidden behind others");
     // Camera motion blur (render::Renderer::setMotionBlur): off by default. Moving objects blur too when the view code sets their previous transform (render::setPreviousTransform)
     MEALKIT_VIEW_FIELD(bool, motionBlur, false, "Camera motion blur (smears the picture along camera movement; about +0.3 ms)");
     MEALKIT_VIEW_FIELD(f32, motionBlurShutter, 0.5f, "Motion blur: fraction of the motion blurred (0-2)");
