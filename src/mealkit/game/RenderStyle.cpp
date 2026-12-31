@@ -19,6 +19,9 @@ bool applyRenderStyle(const ProjectSettings& settings, render::Renderer& rendere
     renderer.setVolumetricFog(settings.volumetricFog, settings.volumetricFogDensity, 0.5f, settings.volumetricFogDistance, settings.volumetricFogHeightFalloff);
     renderer.setShadowCache(settings.shadowCache);
     renderer.setScreenSpaceReflections(settings.screenSpaceReflections, settings.screenSpaceReflectionsIntensity, settings.screenSpaceReflectionsDistance);
+    renderer.setScreenSpaceGi(settings.screenSpaceGi, settings.screenSpaceGiIntensity, settings.screenSpaceGiRadius, settings.screenSpaceGiRays);
+    renderer.setVirtualShadows({settings.virtualShadows, settings.virtualShadowTexel, settings.virtualShadowLevels, settings.virtualShadowPages});
+    renderer.setGpuCulling(settings.gpuCulling, settings.gpuOcclusionCulling);
     renderer.setMotionBlur(settings.motionBlur, settings.motionBlurShutter);
     renderer.setDepthOfField(settings.depthOfField, settings.depthOfFieldFocus, settings.depthOfFieldBlur);
     renderer.setLightsPerObject(settings.pointLightsPerObject); // just a few values, so passed every time
