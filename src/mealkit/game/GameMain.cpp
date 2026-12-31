@@ -535,18 +535,20 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
     gameOptions.desyncDumpDir = desyncDumpFolder(userFolder(project.settings));
     gameOptions.desyncTestTick = opt.desyncTestTick;
     // User folder (saves/settings/rebound keys): not used by automated runs (--exit-tick) and join windows
-    const bool playerFiles = !automated && run.playerFiles;
-    const std::string userFolderPath = playerFiles ? userFolder(project.settings) : std::string();
+    // --user-folder reads and writes another folder instead, also in automated runs (checking that old saves still load)
+    const bool otherFolder = !opt.userFolder.empty();
+    const bool playerFiles = otherFolder || (!automated && run.playerFiles);
+    const std::string userFolderPath = !playerFiles ? std::string() : otherFolder ? opt.userFolder : userFolder(project.settings);
 #if MEALKIT_HAS_NET
     matches.network().setInstallId(installId(userFolderPath));
 #endif
     // Replays (game/InputRecord.h): each match writes to replays/current.rec in the user folder and keeps it when the match ends.
     // With --record-inputs, only to that one file; nothing is written while watching a replay
     const bool watching = !opt.replayInputsPath.empty();
-    const bool keepingReplays = gameOptions.recordInputsPath.empty() && !watching && !userFolderPath.empty() &&
+    const bool keepingReplays = gameOptions.recordInputsPath.empty() && !watching && !userFolderPath.empty() && !otherFolder &&
                                 project.settings.keepReplays > 0;
     // Crash reports (game/BugReport.h): a crash left by the previous run is bundled first, before current.rec is kept or reused
-    const bool crashReports = project.settings.bugReports && (!automated || win.crashAt) && run.playerFiles;
+    const bool crashReports = project.settings.bugReports && (!automated || win.crashAt) && run.playerFiles && !otherFolder;
     if (crashReports) {
         const std::string crashZip = collectCrashReport(userFolder(project.settings));
         if (!crashZip.empty() && !automated &&
@@ -653,8 +655,9 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         c.language = win.language;
         c.projectLanguage = project.settings.language;
         c.lockQuality = project.settings.qualityLock;
-        c.userFolder = run.playerFiles ? userFolder(project.settings) : std::string();
-        c.bindingsUserFile = run.playerFiles ? userFolder(project.settings) + "/" + input::kBindingsFile : std::string();
+        const std::string frontFolder = otherFolder ? opt.userFolder : run.playerFiles ? userFolder(project.settings) : std::string();
+        c.userFolder = frontFolder;
+        c.bindingsUserFile = frontFolder.empty() ? std::string() : frontFolder + "/" + input::kBindingsFile;
         c.settingsFile = playerFiles ? userFolderPath + "/" + settings::kSettingsFile : std::string();
         c.viewTuningType = module.viewTuningType ? module.viewTuningType() : nullptr; // reread when the file changes
         c.viewTuningPath = run.viewTuningPath;

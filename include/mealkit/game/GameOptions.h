@@ -34,6 +34,7 @@ struct MatchOptions {
     u32 abortHostTick = 0;  // --abort-host-at: the first successor host quits without announcing the disconnect once past this tick (simulated crash, host migration test)
     u32 desyncTestTick = 0; // --desync-test: perturbs physics slightly at this tick to cause a desync on purpose (desync diagnostics test)
     bool anyBuild = false;  // host: also accept peers on other builds (compiler comparison tests)
+    std::string userFolder; // --user-folder: saves, settings and keys are read and written there, not in the player's folder
     u32 localPlayers = 1;   // --local-players: this many play on this PC (split screen; without gamepads they stand still, bots move)
     std::string playerName; // --name: lobby name (rejoining with the same name gets the old slot, reconnect tests)
     f32 netLagMs = 0.0f, netJitterMs = 0.0f, netLossPercent = 0.0f; // network condition simulation (mealkit/net/Conditions.h)

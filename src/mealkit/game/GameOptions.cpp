@@ -185,6 +185,7 @@ bool parseGameArgs(int argc, char** argv, MatchOptions& o, WindowOptions* window
         else if (a == "--bots" && headless && next(v)) o.bots = u32Of(v);
         else if (a == "--project" && headless && next(v)) setProjectRoot(v);
         else if (a == "--any-build") o.anyBuild = true;
+        else if (a == "--user-folder" && !headless && next(v)) o.userFolder = v;
         else if (a == "--net-lag" && next(v)) o.netLagMs = static_cast<f32>(std::atof(v));
         else if (a == "--net-jitter" && next(v)) o.netJitterMs = static_cast<f32>(std::atof(v));
         else if (a == "--net-loss" && next(v)) o.netLossPercent = static_cast<f32>(std::atof(v));
