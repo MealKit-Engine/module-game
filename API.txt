@@ -150,8 +150,8 @@
  game/GameOptions.h:16 MatchOptions::enum class Mode
  game/GameOptions.h:58 using HeadlessOptions = MatchOptions
  game/GameOptions.h:60 struct WindowOptions
- game/GameOptions.h:111 bool parseGameArgs(int argc, char** argv, MatchOptions& match, WindowOptions* window)  // If window is nullptr, headless: window options are accepted and ignored, Steam isn't ac...
- game/GameOptions.h:113 void printGameUsage(const char* name, bool headless)  // --help output (name: game name, nullptr for headless)
+ game/GameOptions.h:112 bool parseGameArgs(int argc, char** argv, MatchOptions& match, WindowOptions* window)  // If window is nullptr, headless: window options are accepted and ignored, Steam isn't ac...
+ game/GameOptions.h:114 void printGameUsage(const char* name, bool headless)  // --help output (name: game name, nullptr for headless)
  game/Gym.h:36 struct Request
  game/Gym.h:53 struct Reader
  game/Gym.h:56 void Reader::skip()

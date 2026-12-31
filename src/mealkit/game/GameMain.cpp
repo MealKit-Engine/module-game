@@ -111,7 +111,7 @@ int printSystemInfo() {
 
 // When --benchmark finishes: the report file and the BENCHMARK line read by automated tests
 bool writeBenchmark(const Benchmark& bench, const ProjectSettings& project, const GameMainSpec& spec,
-                    const render::Renderer& renderer, const MatchOptions& match, const std::string& path) {
+                    const render::Renderer& renderer, const MatchOptions& match, const std::string& path, f64 loadSeconds) {
     BenchmarkInfo info;
     info.game = project.name.empty() ? spec.module->name : project.name;
     info.gameVersion = spec.build.gameVersion;
@@ -126,6 +126,7 @@ bool writeBenchmark(const Benchmark& bench, const ProjectSettings& project, cons
     info.height = renderer.height();
     info.vsync = renderer.vsync();
     info.seed = match.seed;
+    info.loadSeconds = loadSeconds;
     info.lightsSubmitted = renderer.lightStats().submitted;
     info.lightsUsed = renderer.lightStats().used;
     info.lightClusters = renderer.forwardPlusActive();
@@ -138,7 +139,7 @@ bool writeBenchmark(const Benchmark& bench, const ProjectSettings& project, cons
 
     const BenchmarkResult result = bench.result();
     const std::string text = Benchmark::report(info, result);
-    std::printf("%s\n", Benchmark::summaryLine(result).c_str());
+    std::printf("%s\n", Benchmark::summaryLine(result, loadSeconds).c_str());
     std::fflush(stdout);
     if (!writeTextFile(path, text)) {
         MEALKIT_ERROR("Cannot write the benchmark report: %s", path.c_str());
@@ -449,7 +450,8 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
     if (!loadMatchData(gameTypes(module), dataOptions, models, data))
         MEALKIT_FATAL("Cannot load the match data (see log)");
     const ProjectFile& project = data.project;
-    models.setStreaming(project.settings.modelStreaming);
+    const bool background = win.fixedFps == 0.0; // a picture test doesn't show what hasn't arrived yet
+    models.setStreaming(project.settings.modelStreaming && background);
     RenderStyleState renderStyle;
     applyRenderStyle(project.settings, renderer, renderStyle); // lighting model/toon ramp (renderer.init already built the pipelines)
     if (spec.defaults && data.gameProject.data()) spec.defaults(opt, data.gameProject.data()); // same defaults as headless (port/player count)
@@ -657,7 +659,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         c.viewTuningType = module.viewTuningType ? module.viewTuningType() : nullptr; // reread when the file changes
         c.viewTuningPath = run.viewTuningPath;
         c.photo = photoModeConfig(project.settings, playerFiles ? userFolderPath : executableDirectory()); // automated runs leave the user folder alone
-        front.ui().setImageStreaming(project.settings.uiImageStreaming, project.settings.modelStreamBudgetMs);
+        front.ui().setImageStreaming(project.settings.uiImageStreaming && background, project.settings.modelStreamBudgetMs);
         front.init(c);
         if (win.openSettings) front.settings().open();
     }
@@ -685,7 +687,8 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
     std::string perfText;
 #endif
     FrameViews views;
-    f64 lastTime = nowSeconds();
+    f64 fixedTime = nowSeconds(); // --fixed-fps: this clock instead of the real one
+    f64 lastTime = fixedTime;
     FrameStats perf; // performance numbers (window title/F1/perf log, mealkit/game/FrameStats.h)
     Benchmark bench({win.benchmarkSeconds, win.benchmarkWarmup}); // --benchmark (accumulates perf batches)
 
@@ -831,6 +834,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
     u32 perfLogCounter = 0;
     std::string lastTitle;
     int exitCode = 0;
+    f64 loadedAt = 0.0;      // the benchmark's load time: seconds from the start of the program to the end of the match's first frame
     f64 exitDeadline = 0.0;  // exit time after reaching --exit-tick
     bool loadingShown = false; // the loading screen was drawn once after the session became Running (start on the next frame)
     u32 frameCount = 0;        // --frames
@@ -844,7 +848,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
 
     while (window.pumpMessages()) {
         if (!win.playInput.empty()) playInput(window, win.playInput, frameCount);
-        const f64 now = nowSeconds();
+        const f64 now = win.fixedFps > 0.0 ? (fixedTime += 1.0 / win.fixedFps) : nowSeconds();
         const f64 dt = std::min(now - lastTime, 0.25);
         lastTime = now;
         models.pump(project.settings.modelStreamBudgetMs); // streamed models finished on workers go to the GPU (no-op when streaming is off)
@@ -1087,8 +1091,9 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         // ---- Status in the window title (4Hz) ----
         const bool perfSample = perf.update(dt, {&renderer, &session, audioStats, game});
         mem::endFrame(); // nothing from this frame's frame arena is used after this point
+        if (loadedAt == 0.0 && game->started()) loadedAt = nowSeconds();
         if (benchmark && bench.frame(dt, game->started(), perfSample ? &perf.sample() : nullptr, frameAllocs)) {
-            exitCode = writeBenchmark(bench, project.settings, spec, renderer, opt, win.benchmarkPath) ? 0 : 1;
+            exitCode = writeBenchmark(bench, project.settings, spec, renderer, opt, win.benchmarkPath, loadedAt) ? 0 : 1;
             break;
         }
 #if MEALKIT_LIVE
