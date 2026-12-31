@@ -30,6 +30,7 @@ inline constexpr const char* kGameSettingsPrefix = "game.";
 // Lighting model (style preset, same order as render::LightingModel): the biggest switch of the game's art direction. game::applyRenderStyle passes it to the renderer
 MEALKIT_ENUM(LightingModelSetting, u8, Pbr, Toon, Unlit);
 MEALKIT_ENUM(ForwardPlusSetting, u8, Off, On, Auto);
+MEALKIT_ENUM(UpscalerSetting, u8, Bilinear, Edge, Temporal); // render::Upscaler, same order
 
 // Field descriptions are editor text, so written in English with Korean in engine/res/strings/ko.txt (docs/CODING_MODEL.md "Editor UI strings and languages")
 MEALKIT_STRUCT(ProjectSettings) {
@@ -131,9 +132,12 @@ MEALKIT_STRUCT(ProjectSettings) {
     MEALKIT_VIEW_FIELD(bool, dynamicResolution, false, "Dynamic resolution (lower 3D resolution over the GPU budget)");
     MEALKIT_VIEW_FIELD(f32, dynamicResolutionMinScale, 0.5f, "Dynamic resolution: lowest scale (0.25-1)");
     MEALKIT_VIEW_FIELD(f32, upscaleSharpness, 0.5f, "Upscale sharpening (0-1)");
+    // How a reduced 3D picture is brought back to full size (render::Upscaler). Edge goes with TAA; Temporal replaces TAA and needs the scene depth
+    MEALKIT_VIEW_FIELD(UpscalerSetting, upscaler, UpscalerSetting::Bilinear, "Upscaling (Bilinear, Edge: sharp edges with TAA, Temporal: built from several frames)");
     // Reflection probes (docs/ROADMAP.md stage 2): number used per scene (extra probes are dropped) and cube face size (rounded down to a power of two)
     MEALKIT_VIEW_FIELD(u32, probeMaxCount, 8, "Reflection probes per scene (max)");
     MEALKIT_VIEW_FIELD(u32, probeSize, 128, "Reflection probe size (px)");
+    MEALKIT_VIEW_FIELD(f32, probeBlendDistance, 0.0f, "Reflection probes fade into each other over this distance (m, 0: one probe per object)");
     // Mods (docs/DECISIONS.md 2026-12-16): mount the *.pak files in <user folder>/mods after the game's own packs. They change what the simulation
     // reads only if both sides have them (the content hash decides); skins and sounds need no match
     MEALKIT_VIEW_FIELD(bool, modsFolder, true, "Load packs from the mods folder");
