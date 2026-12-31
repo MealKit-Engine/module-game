@@ -59,6 +59,9 @@ public:
     bool frame(f64 dt, bool running, const FrameSample* sample, i64 allocations = -1);
     bool done() const { return m_done; }
     BenchmarkResult result() const;
+    // Every measured frame's time, one line in milliseconds each: written beside the report as <report>.frames, for a tool that
+    // draws them (MkQA)
+    std::string framesText() const;
 
     // Report text (benchmark.txt). Passes over their target are marked "over target"
     static std::string report(const BenchmarkInfo& info, const BenchmarkResult& result);

@@ -145,6 +145,7 @@ bool writeBenchmark(const Benchmark& bench, const ProjectSettings& project, cons
         MEALKIT_ERROR("Cannot write the benchmark report: %s", path.c_str());
         return false;
     }
+    if (!writeTextFile(path + ".frames", bench.framesText())) MEALKIT_WARN("Cannot write the frame times: %s.frames", path.c_str());
     MEALKIT_INFO("Benchmark report: %s", path.c_str());
     return true;
 }
