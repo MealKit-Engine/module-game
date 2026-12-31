@@ -1021,6 +1021,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
                 feedback.addDistortions(list); // rings from `shockwave` rows: only while one is alive
                 if (project.settings.decals) feedback.addDecals(list); // pictures left by `decal` rows (needs Renderer::setDecals, applyRenderStyle)
                 frame.time = static_cast<f32>(std::fmod(photo.gameTime(now), 4096.0)); // wind sway (wraps within f32 precision)
+                applyViewStyle(project.settings, frame); // procedural sky, automatic exposure
             });
 #if MEALKIT_LIVE
             aheadOfCamera = aheadOf(views.frame());

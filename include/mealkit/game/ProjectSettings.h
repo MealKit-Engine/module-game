@@ -150,13 +150,30 @@ MEALKIT_STRUCT(ProjectSettings) {
     MEALKIT_VIEW_FIELD(u32, pointLightsPerObject, 4, "Point lights per object (1-8)");
     // Sun shadows (docs/ROADMAP.md stage 2, render::ShadowSettings): cascade count, map size of one cascade, shadow distance from the camera
     MEALKIT_VIEW_FIELD(bool, shadows, true, "Sun shadows");
-    MEALKIT_VIEW_FIELD(u32, shadowCascades, 2, "Shadow cascades (1-2)");
+    MEALKIT_VIEW_FIELD(u32, shadowCascades, 2, "Shadow cascades (1-4: more stay sharp farther away, at one more depth pass each)");
     MEALKIT_VIEW_FIELD(u32, shadowMapSize, 1024, "Shadow map size (px)");
     MEALKIT_VIEW_FIELD(f32, shadowDistance, 40.0f, "Shadow distance (m)");
     // Spot and point light shadows (render::ShadowSettings::localSlots/localSize): tiles of the local shadow atlas (0 = none, no cost), a spot light with castShadow takes 1, a point light 6
     MEALKIT_VIEW_FIELD(u32, shadowLocalSlots, 0, "Local light shadow tiles (0-24; spot 1, point 6)");
     MEALKIT_VIEW_FIELD(u32, shadowLocalSize, 512, "Local light shadow tile size (px)");
     MEALKIT_VIEW_FIELD(f32, shadowSunSoftness, 0.0f, "Soft sun shadow edges: sun angular radius (degrees, 0: off, about 1.5 looks soft)");
+    MEALKIT_VIEW_FIELD(f32, shadowCascadeBlend, 0.0f, "Shadow cascades: crossfade between them (0: a sharp switch, about 0.15; 0-0.5)");
+    MEALKIT_VIEW_FIELD(f32, shadowSplitLambda, 0.8f, "Shadow cascades, 3 or 4: split evenly (0) to short near the camera (1)");
+    MEALKIT_VIEW_FIELD(bool, shadowSmoothFilter, false, "Smoother hard shadow edges that crawl less (more shadow reads per pixel)");
+    // Physically based shading (render::Renderer::setPhysicalShading): the PBR lighting model only. Off by default: the picture changes
+    MEALKIT_VIEW_FIELD(bool, physicalShading, false, "Physically based shading (truer metal and rough surfaces, occlusion maps, clear coat; PBR only)");
+    // Automatic exposure (render::PostParams::autoExposure): the scene's own exposure stays on top as compensation. Needs compute (not in browsers)
+    MEALKIT_VIEW_FIELD(bool, autoExposure, false, "Automatic exposure (brightness adapts like an eye)");
+    MEALKIT_VIEW_FIELD(f32, autoExposureMin, -3.0f, "Automatic exposure: darkest correction (EV)");
+    MEALKIT_VIEW_FIELD(f32, autoExposureMax, 3.0f, "Automatic exposure: brightest correction (EV)");
+    MEALKIT_VIEW_FIELD(f32, autoExposureSpeedBright, 3.0f, "Automatic exposure: speed when it gets brighter (1/s)");
+    MEALKIT_VIEW_FIELD(f32, autoExposureSpeedDark, 1.0f, "Automatic exposure: speed when it gets darker (1/s)");
+    // Procedural sky (render::ProceduralSky): drawn and lighting the scene from the sun's direction, in scenes without a sky HDRI
+    MEALKIT_VIEW_FIELD(bool, proceduralSky, false, "Procedural sky (follows the sun and lights the scene; scenes without a sky HDRI)");
+    MEALKIT_VIEW_FIELD(f32, proceduralSkyIntensity, 1.0f, "Procedural sky: brightness");
+    MEALKIT_VIEW_FIELD(f32, proceduralSkyHaze, 1.0f, "Procedural sky: haze (0 clear, 1 ordinary, 10 milky)");
+    MEALKIT_VIEW_FIELD(f32, proceduralSkySunSize, 0.53f, "Procedural sky: sun disk (degrees, 0: none)");
+    MEALKIT_VIEW_FIELD(bool, proceduralSkyFog, true, "Procedural sky: distance fog takes the horizon's color");
     // Forward+ (docs/DECISIONS.md 2026-12-17, render::ForwardPlusSettings): a compute pass lists the point lights of each cluster of the view, so a
     // scene can have thousands of lights instead of the nearest few per object (without it: 255 per frame, forwardPlusMaxLights with it). Off = never,
     // On = always, Auto (default) = only in frames with more than forwardPlusAutoLights lights (it leaves below 90% of that), so a scene with few

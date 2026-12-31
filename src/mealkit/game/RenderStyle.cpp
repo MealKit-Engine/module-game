@@ -22,7 +22,9 @@ bool applyRenderStyle(const ProjectSettings& settings, render::Renderer& rendere
     renderer.setMotionBlur(settings.motionBlur, settings.motionBlurShutter);
     renderer.setDepthOfField(settings.depthOfField, settings.depthOfFieldFocus, settings.depthOfFieldBlur);
     renderer.setLightsPerObject(settings.pointLightsPerObject); // just a few values, so passed every time
-    renderer.setShadows({settings.shadows, settings.shadowCascades, settings.shadowMapSize, settings.shadowDistance, settings.shadowLocalSlots, settings.shadowLocalSize, settings.shadowSunSoftness});
+    renderer.setShadows({settings.shadows, settings.shadowCascades, settings.shadowMapSize, settings.shadowDistance, settings.shadowLocalSlots, settings.shadowLocalSize, settings.shadowSunSoftness,
+                         settings.shadowCascadeBlend, settings.shadowSplitLambda, settings.shadowSmoothFilter});
+    renderer.setPhysicalShading(settings.physicalShading);
     renderer.setSoftParticles(settings.softParticles && renderer.softParticlesSupported());
     renderer.setDecals(settings.decals); // no supported() test: drawDecals does nothing without the scene depth (WebGPU), and the scene may not exist yet here
     renderer.setAmbientOcclusion(settings.ambientOcclusion, settings.ambientOcclusionRadius, settings.ambientOcclusionStrength, settings.ambientOcclusionSamples, settings.ambientOcclusionGtao); // like decals: no supported() test
@@ -67,6 +69,19 @@ bool applyRenderStyle(const ProjectSettings& settings, render::Renderer& rendere
     state.toonRamp = settings.toonRamp;
     state.rampTime = rampTime;
     return true;
+}
+
+void applyViewStyle(const ProjectSettings& settings, render::FrameParams& frame) {
+    frame.proceduralSky.enabled = settings.proceduralSky;
+    frame.proceduralSky.intensity = settings.proceduralSkyIntensity;
+    frame.proceduralSky.haze = settings.proceduralSkyHaze;
+    frame.proceduralSky.sunDiskSize = settings.proceduralSkySunSize;
+    frame.proceduralSky.fog = settings.proceduralSkyFog;
+    frame.post.autoExposure = settings.autoExposure;
+    frame.post.autoExposureMin = settings.autoExposureMin;
+    frame.post.autoExposureMax = settings.autoExposureMax;
+    frame.post.autoExposureSpeedBright = settings.autoExposureSpeedBright;
+    frame.post.autoExposureSpeedDark = settings.autoExposureSpeedDark;
 }
 
 } // namespace mealkit::game
