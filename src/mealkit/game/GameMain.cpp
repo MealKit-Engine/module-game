@@ -58,6 +58,7 @@
 #include "mealkit/rhi/GpuCapture.h"
 #include "mealkit/render/Renderer.h"
 #include "mealkit/render/SceneDecals.h"
+#include "mealkit/render/SceneWater.h"
 #include "mealkit/render/Sprites.h"
 #include "mealkit/scene/Scene.h"
 
@@ -635,6 +636,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
     Vec3 aheadOfCamera; // of the last frame
     addEffectService(liveServer, feedback, [&aheadOfCamera] { return aheadOfCamera; }); // MkFx: an effect that isn't saved yet
 #endif
+    render::SceneWater sceneWater; // water objects with a drawn surface
     render::SpriteTextures decalTextures(renderer); // feedback decal images (premultiplied alpha PNGs, same loader as sprites)
     feedback.setDecalTextures([&decalTextures](const std::string& image) { return decalTextures.get(image).index; });
 
@@ -1024,6 +1026,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
                 feedback.addDistortions(list); // rings from `shockwave` rows: only while one is alive
                 if (project.settings.decals) feedback.addDecals(list); // pictures left by `decal` rows (needs Renderer::setDecals, applyRenderStyle)
                 if (ctx.scene) render::addSceneDecals(*ctx.scene, decalTextures, frame.cameraPos, list); // decal objects
+                if (ctx.scene) sceneWater.add(*ctx.scene, renderer, ctx.view, frame, list);
                 frame.time = static_cast<f32>(std::fmod(photo.gameTime(now), 4096.0)); // wind sway (wraps within f32 precision)
                 applyViewStyle(project.settings, frame); // procedural sky, automatic exposure
             });
