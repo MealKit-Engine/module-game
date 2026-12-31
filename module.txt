@@ -3,7 +3,7 @@
 @format module 1
 type engine
 name game
-version 0.2.86
+version 0.2.87
 engine 0.9.75
 kind view
 layer app

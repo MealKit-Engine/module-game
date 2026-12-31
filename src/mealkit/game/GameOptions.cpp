@@ -77,6 +77,7 @@ void printGameUsage(const char* name, bool headless) {
     std::printf("Window:\n"
                 "  --vsync <0|1>          vertical sync (default 1)\n"
                 "  --fps <n>              frame cap when vsync is off\n"
+                "  --fixed-fps <n>        every frame is 1/n s of game time: two runs draw the same frames (picture tests; vsync and background loading off)\n"
                 "  --render-scale <s>     fixed 3D resolution scale 0.25-1 (dynamic resolution off)\n"
                 "  --quality <0-2>        graphics preset: 0 Low, 1 Medium, 2 High (over the player setting)\n"
                 "  --size <w> <h>         window size\n"
@@ -193,7 +194,11 @@ bool parseGameArgs(int argc, char** argv, MatchOptions& o, WindowOptions* window
         else if (a == "--render-scale" && next(v)) w.renderScale = static_cast<f32>(std::atof(v));
         else if (a == "--quality" && next(v)) w.quality = std::clamp(std::atoi(v), 0, 2);
         else if (a == "--fps" && next(v)) w.fpsCap = std::atof(v), w.windowGiven = true;
-        else if (a == "--size" && i + 2 < argc) {
+        else if (a == "--fixed-fps" && next(v)) {
+            w.fixedFps = std::clamp(std::atof(v), 0.0, 1000.0);
+            if (!w.vsyncGiven) w.vsync = false;
+            w.windowGiven = true;
+        } else if (a == "--size" && i + 2 < argc) {
             w.windowGiven = true;
             w.width = u32Of(argv[++i]);
             w.height = u32Of(argv[++i]);
