@@ -30,6 +30,7 @@ struct FrameSources {
     const session::Session* session = nullptr;
     const audio::Engine* audio = nullptr;
     GameInstance* game = nullptr; // takeSimMsPerTick clears the average when read, so only FrameStats calls it
+    f64 idleSeconds = 0.0;        // of dt: slept by a frame limiter
 };
 
 // Values for one report period
@@ -40,6 +41,10 @@ struct FrameSample {
     f64 worstFrameMs = 0.0; // longest frame within the period
     f64 p99FrameMs = 0.0;   // 1% worst frames: 1% of frames are longer than this (frameMsPercentile 99)
     f64 fps = 0.0;
+    // The processor's part of frameMs on the main thread: without waiting for the graphics card, the screen or a frame limiter. Near frameMs, the processor
+    // holds the game back; near gpuMs with frameMs above both, neither does
+    bool hasCpuTime = false;
+    f64 cpuMs = 0.0;
 
     bool hasGame = false;
     f64 simMsPerTick = 0.0;
@@ -92,6 +97,7 @@ private:
     f64 m_elapsed = 0.0;
     f64 m_worst = 0.0;
     u32 m_frames = 0;
+    f64 m_waitMs = 0.0; // for the graphics card, the screen and limiters
     std::vector<f64> m_frameTimes;
     f64 m_gpuMs = 0.0;
     f64 m_gpuPassMs[render::kGpuPassCount] = {};
