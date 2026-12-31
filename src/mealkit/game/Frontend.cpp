@@ -7,6 +7,7 @@
 #include "mealkit/game/Cook.h"
 #include "mealkit/feedback/Feedback.h"
 #include "mealkit/platform/Paths.h"
+#include "mealkit/platform/System.h"
 #include "mealkit/platform/Window.h"
 #include "mealkit/game/Views.h"
 #include "mealkit/scene/Scene.h"
@@ -62,6 +63,25 @@ void setSceneSounds(audio::Engine& audio, const scene::Scene& scene, asset::Mode
 void setSceneSounds(audio::Engine&, const scene::Scene&, asset::ModelCache&) {}
 #endif
 
+std::string startLanguage(const std::vector<std::string>& wanted, const std::vector<std::string>& available, const std::string& fallback) {
+    const auto normal = [](std::string code) { // "ko_KR", "ko-KR" -> "ko-kr"
+        for (char& c : code) c = c == '_' ? '-' : static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+        return code;
+    };
+    for (const std::string& w : wanted) {
+        const std::string full = normal(w);
+        // "zh-hant-tw", then "zh-hant", then "zh"
+        for (std::string code = full; !code.empty(); code.resize(code.find('-') == std::string::npos ? 0 : code.rfind('-')))
+            for (const std::string& a : available)
+                if (normal(a) == code) return a;
+        // "pt" or "pt-PT" is served by a game that has only "pt-BR"
+        const std::string language = full.substr(0, full.find('-'));
+        for (const std::string& a : available)
+            if (!language.empty() && normal(a).rfind(language + "-", 0) == 0) return a;
+    }
+    return fallback;
+}
+
 void Frontend::init(const FrontendConfig& config) {
     m_config = config;
 #if MEALKIT_HAS_AUDIO
@@ -70,7 +90,9 @@ void Frontend::init(const FrontendConfig& config) {
     m_actions.setUserFile(config.bindingsUserFile);
     m_actions.load();
     m_guestsLoaded = false;
-    m_strings.load(config.language.empty() ? config.projectLanguage : config.language, config.projectLanguage);
+    // The player's own choice in the settings screen comes over it (settings::Service)
+    const std::string start = config.language.empty() ? startLanguage(systemLanguages(), m_strings.languages(), config.projectLanguage) : config.language;
+    m_strings.load(start, config.projectLanguage);
     m_ui.closeAll();
     m_ui.init(config.renderer, &m_strings);
 
@@ -83,7 +105,8 @@ void Frontend::init(const FrontendConfig& config) {
     t.strings = &m_strings;
     t.ui = &m_ui;
     t.actions = &m_actions;
-    t.projectLanguage = config.language.empty() ? config.projectLanguage : config.language;
+    t.projectLanguage = config.projectLanguage;
+    t.startLanguage = start;
     t.lockQuality = config.lockQuality;
     m_settings.init(t, config.settingsFile);
     m_moderation.init(config.userFolder);
