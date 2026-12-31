@@ -26,6 +26,7 @@
 #include "mealkit/game/PhotoMode.h"
 #include "mealkit/game/Views.h"
 #include "mealkit/game/Frontend.h"
+#include "mealkit/game/Headless.h"
 #include "mealkit/asset/ModelCache.h"
 #include "mealkit/feedback/Feedback.h"
 #if MEALKIT_HAS_AUDIO
@@ -146,6 +147,27 @@ TEST_CASE(game, scenario) {
     TEST_CHECK(fill.finish(1) == 0);
     TEST_CHECK(game::loadScenario(path, sc, error) && sc.checks.size() == 2 && sc.checks[0].tick == 1 &&
                sc.checks[0].path == "phase" && sc.checks[0].expected == "Playing" && sc.checks[1].path == "height");
+    removeFile(path);
+}
+
+MEALKIT_STRUCT(TracedState) {
+    MEALKIT_FIELD(Vec3, pos, (Vec3{1, 2, 3}), "Position");
+    MEALKIT_FIELD(bool, alive, true, "Alive");
+    MEALKIT_ARRAY(i32, 2, ammo, "Ammo");
+};
+
+// --state-trace writes every kind of value, positions and plain arrays too
+TEST_CASE(game, state_trace_values) {
+    const std::string path = executableDirectory() + "/test_state.trace";
+    const TracedState state;
+    std::FILE* file = game::openStateTrace(path);
+    TEST_CHECK(file != nullptr);
+    if (!file) return;
+    game::writeStateTrace(file, 4, reflect::typeOf<TracedState>(), &state);
+    std::fclose(file);
+    std::string text;
+    TEST_CHECK(readTextFile(path, text));
+    TEST_CHECK(text == "T 4\npos 1 2 3\nalive 1\nammo[0] 0\nammo[1] 0\n");
     removeFile(path);
 }
 
