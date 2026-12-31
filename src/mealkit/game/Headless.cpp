@@ -145,6 +145,10 @@ void printFinalState(const reflect::TypeInfo& type, const void* state) { printSt
 
 namespace {
 
+std::string scalarText(const reflect::ValueInfo& v, const void* at) {
+    return v.kind == reflect::Kind::Bool ? (*static_cast<const bool*>(at) ? "1" : "0") : reflect::formatScalar(v, at);
+}
+
 void traceValues(std::FILE* file, const reflect::TypeInfo& type, const void* data, const std::string& prefix) {
     for (const reflect::FieldInfo& f : type.fields) {
         const reflect::ValueInfo& v = *f.value;
@@ -155,6 +159,10 @@ void traceValues(std::FILE* file, const reflect::TypeInfo& type, const void* dat
         } else if (v.kind == reflect::Kind::Array && v.element && v.element->kind == reflect::Kind::Struct && v.element->type) {
             for (u32 i = 0; i < v.count; ++i)
                 traceValues(file, *v.element->type, static_cast<const u8*>(at) + i * v.element->size, path + "[" + std::to_string(i) + "].");
+        } else if (v.kind == reflect::Kind::Array && v.element) {
+            for (u32 i = 0; i < v.count; ++i)
+                if (const std::string text = scalarText(*v.element, static_cast<const u8*>(at) + i * v.element->size); !text.empty())
+                    std::fprintf(file, "%s[%u] %s\n", path.c_str(), i, text.c_str());
         } else if (v.kind == reflect::Kind::Container && v.ops) { // Pool, ComponentStore: the live slots, by label when the container has one
             for (u32 slot = 0; slot < v.ops->capacity(at); ++slot) {
                 if (!v.ops->live(at, slot)) continue;
@@ -163,8 +171,7 @@ void traceValues(std::FILE* file, const reflect::TypeInfo& type, const void* dat
                 const std::string label = v.ops->label ? v.ops->label(at, slot) : std::to_string(slot);
                 traceValues(file, *item->type, v.ops->item(at, slot), path + "[" + label + "].");
             }
-        } else if (v.kind == reflect::Kind::Bool || v.kind == reflect::Kind::Int || v.kind == reflect::Kind::UInt || v.kind == reflect::Kind::Float) {
-            const std::string text = v.kind == reflect::Kind::Bool ? (*static_cast<const bool*>(at) ? "1" : "0") : reflect::formatScalar(v, at);
+        } else if (const std::string text = scalarText(v, at); !text.empty()) { // positions, ids and colors too
             std::fprintf(file, "%s %s\n", path.c_str(), text.c_str());
         }
     }
