@@ -24,6 +24,7 @@
 #if MEALKIT_TEST_FRONT // front end (bug reports, audio): not in the Linux/macOS headless build
 #include "mealkit/game/PhotoMode.h"
 #include "mealkit/game/Views.h"
+#include "mealkit/game/Frontend.h"
 #include "mealkit/game/BugReport.h"
 #include "mealkit/platform/ProcessPool.h"
 #include <chrono>
@@ -1142,6 +1143,15 @@ TEST_CASE(game, match_local_players) {
     TEST_CHECK(matches.start() && matches.session().playerCount() == 3 && !matches.setLocalPlayers(1));
     matches.leave();
     TEST_CHECK(matches.localPlayers() == 3 && matches.setLocalPlayers(1));
+}
+
+TEST_CASE(game, start_language) {
+    const std::vector<std::string> have = {"en", "ko", "pt-BR", "zh-Hant"};
+    const auto start = [&have](std::vector<std::string> wanted) { return game::startLanguage(wanted, have, "ko"); };
+    TEST_CHECK(start({"en-US"}) == "en" && start({"ko_KR"}) == "ko" && start({"zh-Hant-TW"}) == "zh-Hant");
+    TEST_CHECK(start({"fr-FR", "en-GB"}) == "en"); // the next one the player reads
+    TEST_CHECK(start({"pt"}) == "pt-BR" && start({"pt-PT"}) == "pt-BR");
+    TEST_CHECK(start({"fr"}) == "ko" && start({}) == "ko" && start({""}) == "ko"); // the project's own
 }
 
 TEST_CASE(game, split_views_and_pads) {
