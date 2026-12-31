@@ -62,6 +62,13 @@ bool Benchmark::frame(f64 dt, bool running, const FrameSample* sample, i64 alloc
     return m_done;
 }
 
+std::string Benchmark::framesText() const {
+    std::string out;
+    out.reserve(m_frameTimes.size() * 8);
+    for (const f64 dt : m_frameTimes) appendf(out, "%.3f\n", dt * 1000.0);
+    return out;
+}
+
 BenchmarkResult Benchmark::result() const {
     BenchmarkResult r;
     r.seconds = m_measured;
