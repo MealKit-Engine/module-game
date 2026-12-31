@@ -844,6 +844,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
     f64 loadedAt = 0.0;      // the benchmark's load time: seconds from the start of the program to the end of the match's first frame
     f64 exitDeadline = 0.0;  // exit time after reaching --exit-tick
     bool loadingShown = false; // the loading screen was drawn once after the session became Running (start on the next frame)
+    bool autoStarted = false;  // --auto-start starts one match; after it the lobby waits for the host
     u32 frameCount = 0;        // --frames
     bool replayStopped = false; // the replay diverged and paused
     // Bug report (F9, game/BugReport.h): in dev builds, a one-line note window → screenshot request → bundle on the next frame (after endFrame writes the PNG)
@@ -915,9 +916,10 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         if (!game->started() && state != session::SessionState::Running && state != session::SessionState::Ended)
             game->lobby(session, gameOptions, ctx.userFolder); // lobby: decide the loadout (confirmed when the host starts)
 
+        if (state == session::SessionState::Running) autoStarted = true;
         if (session.isHost() && state == session::SessionState::Lobby && !session.isOffline()) {
             const bool enter = !menus && input.keyPressed(key::Enter);
-            if (enter || (opt.autoStart && session.lobbyPlayerCount() >= opt.autoStart)) matches.start(opt.matchData);
+            if (enter || (opt.autoStart && !autoStarted && session.lobbyPlayerCount() >= opt.autoStart)) matches.start(opt.matchData);
         }
         if (state == session::SessionState::Ended && opt.exitTick > 0 && exitDeadline == 0.0) {
             MEALKIT_ERROR("Session ended before the exit tick: %s", session.endReason());
