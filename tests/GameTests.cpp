@@ -10,6 +10,7 @@
 #include "mealkit/core/Log.h"
 #include "mealkit/core/Memory.h"
 #include "mealkit/core/Random.h"
+#include "mealkit/game/DataCheck.h"
 #include "mealkit/game/GameData.h"
 #include "mealkit/game/Gym.h"
 #include "mealkit/game/DevCommands.h"
@@ -164,6 +165,37 @@ TEST_CASE(game, module_kind_files_hashed) {
     TEST_CHECK(game::hashSimFiles() == first);
     put("assets/chart/boss.chart", "state b\n");
     TEST_CHECK(game::hashSimFiles() != first);
+    setProjectRoot(before);
+}
+
+namespace {
+MEALKIT_STRUCT(CheckedTuning) {
+    MEALKIT_FIELD(mealkit::f32, speed, 7.0f, "Speed");
+    MEALKIT_FIELD(mealkit::u32, lives, 3, "Lives");
+};
+} // namespace
+
+// --check-files: findings carry the line and tell a name that is gone from a value that doesn't fit
+TEST_CASE(game, data_files_checked) {
+    const std::vector<mkcontract::Finding> found = game::checkTuningText(
+        reflect::typeOf<CheckedTuning>(), "# mine\r\n@format tuning 1\r\nspeed 8\r\n\r\nspeeed 9\r\nlives many\r\n");
+    TEST_CHECK(found.size() == 2);
+    if (found.size() == 2) {
+        TEST_CHECK(found[0].line == 5 && !found[0].error && found[0].text.find("did you mean 'speed'") != std::string::npos);
+        TEST_CHECK(found[1].line == 6 && found[1].error && found[1].text.find("many") != std::string::npos);
+    }
+
+    const std::string dir = executableDirectory() + "/test_check_files", before = projectRoot();
+    createDirectories(dir + "/assets");
+    setProjectRoot(dir);
+    const auto compose = [&](const char* text) {
+        writeTextFile(dir + "/assets/game.compose", text);
+        return game::checkComposition({}, nullptr);
+    };
+    std::vector<mkcontract::CheckedFile> files = compose("@format compose 1\nkind Crate\n    use nothere\norder\n    nothere\n");
+    TEST_CHECK(files.size() == 1 && files[0].file == "assets/game.compose" && files[0].failed() && files[0].findings[0].line == 3);
+    files = compose("@format compose 1\nkind Crate\n    wrong\n"); // a mistake of the text
+    TEST_CHECK(files.size() == 1 && files[0].findings.size() == 1 && files[0].findings[0].line == 3 && files[0].findings[0].text.find("assets/") == std::string::npos);
     setProjectRoot(before);
 }
 
