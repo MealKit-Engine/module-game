@@ -73,11 +73,11 @@ struct MatchData {
 // On failure (the given scene file can't be read), logs and returns false. models reads the model files used for the hash (CPU data only is fine).
 bool loadMatchData(const GameTypes& types, const MatchDataOptions& options, asset::ModelCache& models, MatchData& out);
 
-// Kind folders whose files the simulation reads as text (source modules parse them, e.g. dialogue): every file in them is in the content hash
-inline constexpr const char* kSimFileFolders[] = {"dialogue"};
+// Kind folders whose files the simulation reads as text (a source module's dialogue, the rules module's Luau): every file in them is in the content hash
+inline constexpr const char* kSimFileFolders[] = {"dialogue", "rules"};
 // Folders under assets/ with files of a kind the engine knows (docs/CODING_MODEL.md "Project folder layout")
 inline constexpr const char* kKindFolders[] = {"scenes", "prefabs", "models", "textures", "sounds", "voices", "effects", "ui", "fonts", "hrtf", "tables", "animation",
-                                               "cutscenes", "dialogue", "strings", "lut", "probes", "shaders", "terrain", "scripts", "navmesh"};
+                                               "cutscenes", "dialogue", "strings", "lut", "probes", "shaders", "terrain", "scripts", "navmesh", "rules"};
 // Folders under assets/ with files only an installed source module knows: assets/<module>/, e.g. hfsm (docs/MODULES.md "Files of a module's
 // own kind"). Nothing here can tell what they are for, so they are always packed and always in the content hash. Sorted by name.
 std::vector<std::string> moduleKindFolders();
