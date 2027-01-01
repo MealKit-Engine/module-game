@@ -25,6 +25,7 @@
 #include "mealkit/game/Scenario.h"
 #include "mealkit/game/Headless.h"
 #if MEALKIT_TEST_FRONT // front end (bug reports, audio): not in the Linux/macOS headless build
+#include "mealkit/game/EffectWorld.h"
 #include "mealkit/game/PhotoMode.h"
 #include "mealkit/game/Views.h"
 #include "mealkit/game/Frontend.h"
@@ -171,6 +172,35 @@ TEST_CASE(game, state_trace_values) {
     TEST_CHECK(text == "T 4\npos 1 2 3\nalive 1\nammo[0] 0\nammo[1] 0\n");
     removeFile(path);
 }
+
+#if MEALKIT_TEST_FRONT
+// Effects at attach points: started while a drawn model holds them, moved along, stopped when it doesn't any more
+TEST_CASE(game, attached_effects_held) {
+    const std::string oldRoot = projectRoot();
+    const std::string dir = executableDirectory() + "/test_attached";
+    createDirectories(dir + "/assets/effects");
+    setProjectRoot(dir);
+    for (const char* name : {"glow", "other"}) TEST_CHECK(writeTextFile(dir + "/assets/effects/" + name + ".fx", "@format effect 2\n\nemitter a\n  count 1\n  loop yes\n  lifetime 0.1\n  lifetimeRandom 0\n"));
+    feedback::Player player;
+    mealkit::game::AttachedEffects effects(player, [](const std::string& file) { return file == "fx/a.png" ? 5u : ~0u; });
+    asset::EffectSink& sink = effects;
+    for (int i = 0; i < 20; ++i) {
+        sink.hold(1, "glow", {static_cast<f32>(i), 0, 0}, {});
+        effects.update();
+        player.update(1.0 / 60.0);
+    }
+    TEST_CHECK(effects.count() == 1 && sink.picture("fx/a.png") == 5u);
+    sink.hold(1, "other", {20, 0, 0}, {}); // the file's line changed
+    effects.update();
+    TEST_CHECK(effects.count() == 1);
+    for (int i = 0; i < 30; ++i) {
+        effects.update();
+        player.update(1.0 / 60.0);
+    }
+    TEST_CHECK(effects.count() == 0 && player.particleCount() == 0);
+    setProjectRoot(oldRoot);
+}
+#endif
 
 #if MEALKIT_TEST_FRONT
 // Keyboard in a menu: the focus keeps moving after the first arrow, Enter presses, and the game gets none of the keys
