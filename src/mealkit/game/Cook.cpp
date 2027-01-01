@@ -991,7 +991,7 @@ bool cookGame(const std::string& outPack, CookTarget target) {
     while (!queue.empty()) {
         const std::string p = queue.front();
         queue.pop_front();
-        if (endsWith(p, ".glb") || endsWith(p, ".gltf") || endsWith(p, ".vrm")) { // only the import settings beside a model name its animation and material files
+        if (endsWith(p, ".glb") || endsWith(p, ".gltf") || endsWith(p, ".vrm")) { // only the import settings beside a model name its animation and material files, what it holds and its trails' pictures
             const std::string settings = projectDir + "/" + assetFilePath(p) + asset::kImportSuffix;
             std::string text;
             std::vector<std::string> problems; // importing the model reports them
@@ -999,6 +999,10 @@ bool cookGame(const std::string& outPack, CookTarget target) {
                 const asset::ImportOptions options = asset::readImportOptions(text, settings, problems);
                 for (const std::string& a : options.animations) reach(a, (p + asset::kImportSuffix).c_str());
                 for (const asset::ImportMaterial& m : options.materials) reach(m.file, (p + asset::kImportSuffix).c_str());
+                for (const asset::ImportEffect& e : options.effects) {
+                    if (!e.model.empty()) reach(e.model, (p + asset::kImportSuffix).c_str());
+                    if (!e.picture.empty()) reach(e.picture, (p + asset::kImportSuffix).c_str());
+                }
             }
         }
         if (binary(p) || endsWith(p, ".gltf")) continue;
