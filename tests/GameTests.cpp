@@ -1490,6 +1490,34 @@ TEST_CASE(game, simulation_shadow_and_rewind) {
         runFake(sim, session, 420);
         TEST_CHECK(sim.nextTick() == 420 && !sim.shadow().desynced);
     }
+    { // without recording: pausing and stepping work, nothing is kept, rewinding is refused. Turned on during the match it reaches back to that tick
+        net::LockstepSession session;
+        session.startOffline(1, 0);
+        game::Simulation<FakeWorld> sim;
+        sim.start(game::PlayOptions{}, 1.0f / 30.0f, [](FakeWorld& w, u32 threads) { w.reset(threads); });
+        runFake(sim, session, 400);
+        game::Timeline t = sim.timeline();
+        TEST_CHECK(!t.recording && t.first == 400 && t.live == 400 && t.memoryBytes == 0);
+        sim.setPaused(true);
+        sim.stepOnce();
+        runFake(sim, session, 401);
+        TEST_CHECK(sim.nextTick() == 401 && sim.timeline().paused && !sim.seek(200));
+        sim.setRecording(true);
+        sim.setPaused(false);
+        runFake(sim, session, 800);
+        const u64 liveHash = sim.world().hash();
+        sim.setPaused(true);
+        t = sim.timeline();
+        TEST_CHECK(t.recording && t.first == 401 && t.live == 800 && t.memoryBytes > 0);
+        TEST_CHECK(sim.seek(100) && sim.world().state.tick == 401); // no further back than where it was turned on
+        TEST_CHECK(sim.seek(620) && sim.world().state.tick == 620 && sim.replayError().empty());
+        sim.setRecording(false); // while a past tick is shown: back to the present
+        t = sim.timeline();
+        TEST_CHECK(!t.recording && !t.viewingPast && t.memoryBytes == 0 && sim.world().hash() == liveHash);
+        sim.setPaused(false);
+        runFake(sim, session, 820);
+        TEST_CHECK(sim.nextTick() == 820);
+    }
     { // global state → the shadow simulation catches it on the first tick and pauses
         net::LockstepSession session;
         session.startOffline(1, 0);
