@@ -1,3 +1,4 @@
+// Vendored copy of module-game v0.2.108; change it in that repo (tools\module.ps1 update), not here.
 // Unit tests of the game module, built into the engine's mealkit_tests (engine repo builds only; docs/ENGINE_MODULES.md "Tests").
 //   mealkit_tests --only game
 #include <limits>
@@ -284,6 +285,90 @@ TEST_CASE(game, frontend_menu_keys) {
         in.setKey(key::Enter, true);
         frame();
         TEST_CHECK(gameKeys); // the screen is gone
+    }
+    setProjectRoot(oldRoot);
+}
+
+// On-screen controls: two thumbs are a gamepad, a finger beside them looks around, and a menu in front takes the finger
+TEST_CASE(game, touch_controls) {
+    const std::string oldRoot = projectRoot();
+    const std::string dir = executableDirectory() + "/test_touch_controls";
+    createDirectories(dir + "/assets/ui");
+    TEST_CHECK(writeTextFile(dir + "/assets/input.bindings", "@format bindings 1\naction move Axis2\n  pad LeftStick\naction jump\n  pad A\n"
+                                                             "action turn Delta2\n  pad RightStick\n  rate 500\n"));
+    TEST_CHECK(writeTextFile(dir + "/assets/ui/touch.ui", "board touch 1000 500\n"
+                                                          "  frame LeftStick\n    pos 0 300\n    size 200 200\n    fill #FFFFFF80\n    frame knob\n      size 20 20\n      offsetField leftX leftY\n    end\n  end\n"
+                                                          "  frame A\n    pos 800 400\n    size 100 100\n    fill #FFFFFF80\n  end\nend\n"));
+    TEST_CHECK(writeTextFile(dir + "/assets/ui/menu.ui", "board menu 1000 500\n  frame panel\n    pos 700 300\n    size 300 200\n    fill #000000FF\n  end\nend\n"));
+    setProjectRoot(dir);
+    {
+        ui::System sys;
+        sys.init(nullptr, nullptr);
+        input::Actions actions;
+        actions.load();
+        game::TouchControls touch;
+        Input in;
+        in.setTouch(true);
+        PadState real;
+        real.connected = true; // a gamepad nobody uses changes nothing
+        const auto frame = [&] {
+            ui::FrameInput f;
+            f.input = &in;
+            sys.update(f, {0, 0, 1000, 500}, 0.016);
+            touch.update(sys, in, real, true);
+            sys.layout({0, 0, 1000, 500});
+            actions.addLook(touch.look());
+            actions.update(in, touch.pad(), false, false, 0.016);
+            in.beginFrame();
+        };
+        frame();
+        TEST_CHECK(touch.active() && !actions.down("jump"));
+        in.setMousePosition(100, 400); // the first finger on the middle of the stick, the second on A
+        in.setMouse(MouseButton::Left, true);
+        in.setFinger(3, 850, 450);
+        frame();
+        TEST_CHECK(actions.pressed("jump") && length(actions.axis2("move")) == 0.0f);
+        in.setMousePosition(100, 100); // far over the edge: full tilt, up
+        in.liftFinger(3);
+        in.setFinger(4, 500, 100);
+        frame();
+        TEST_CHECK(!actions.down("jump") && std::fabs(actions.axis2("move").y - 1.0f) < 1e-5f);
+        TEST_CHECK(length(actions.axis2("turn")) == 0.0f);
+        in.setFinger(4, 510, 95);
+        frame();
+        TEST_CHECK(std::fabs(actions.axis2("turn").x - 30.0f) < 1e-3f && std::fabs(actions.axis2("turn").y - 15.0f) < 1e-3f);
+        frame(); // it rests
+        TEST_CHECK(length(actions.axis2("turn")) == 0.0f && actions.axis2("move").y > 0.99f);
+        in.liftFinger(4);
+        in.setMouse(MouseButton::Left, false);
+        frame();
+        TEST_CHECK(length(actions.axis2("move")) == 0.0f);
+
+        const ui::ScreenId menu = sys.open("ui/menu.ui", 0); // same layer, drawn later
+        ScenarioState vm; // a screen shows once it has a view model
+        sys.bind(menu, vm);
+        frame(), frame();
+        in.setFinger(5, 850, 450);
+        frame();
+        TEST_CHECK(!actions.down("jump"));
+        in.liftFinger(5);
+        sys.close(menu);
+        frame(), frame();
+        in.setFinger(6, 850, 450);
+        frame();
+        TEST_CHECK(actions.down("jump"));
+        in.liftFinger(6);
+        real.buttons = pad::B;
+        frame();
+        TEST_CHECK(!touch.active()); // the real gamepad plays
+        real.buttons = 0;
+        frame();
+        TEST_CHECK(!touch.active());
+        in.setFinger(7, 850, 450);
+        frame();
+        TEST_CHECK(touch.active());
+        touch.update(sys, in, real, false);
+        TEST_CHECK(!touch.active() && !touch.pad().connected);
     }
     setProjectRoot(oldRoot);
 }

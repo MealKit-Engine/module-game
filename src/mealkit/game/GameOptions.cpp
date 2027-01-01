@@ -1,3 +1,4 @@
+// Vendored copy of module-game v0.2.108; change it in that repo (tools\module.ps1 update), not here.
 #include "mealkit/game/GameOptions.h"
 
 #include "mealkit/game/ProjectSettings.h"
@@ -90,6 +91,7 @@ void printGameUsage(const char* name, bool headless) {
                 "  --perf-title           show performance numbers in the window title (dev builds always do)\n"
                 "  --frames <n>           draw n frames and exit (screens outside a match, e.g. the title)\n"
                 "  --ui-press <f:node,..> press the UI widget named node at frame f (screen flow tests)\n"
+                "  --touch                the mouse is a finger, as on a phone: tries the on-screen controls (assets/ui/touch.ui)\n"
                 "  --play-input <f:do,..> at frame f do `x y` (move the pointer there, on a 1920 x 1080 screen), `click`, or press a key:\n"
                 "                         Space, Enter, Escape, Left, Right, Up, Down or one character (a run without a person)\n"
                 "  --system-info          print CPU/GPU capabilities and exit (exit code 2 if below minimum spec)\n"
@@ -228,6 +230,7 @@ bool parseGameArgs(int argc, char** argv, MatchOptions& o, WindowOptions* window
             }
         }
         else if (a == "--system-info") w.systemInfo = true;
+        else if (a == "--touch") w.touch = true;
         else if (a == "--no-focus") w.noFocus = true;
         else if (a == "--hidden") w.hidden = true;
         else if (a == "--mute") w.mute = true;

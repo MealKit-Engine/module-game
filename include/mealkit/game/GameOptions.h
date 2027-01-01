@@ -1,3 +1,4 @@
+// Vendored copy of module-game v0.2.108; change it in that repo (tools\module.ps1 update), not here.
 #pragma once
 
 #include "mealkit/core/Types.h"
@@ -74,6 +75,7 @@ struct WindowOptions {
     std::string capturePath;
     u32 captureTick = 0;      // if 0, the last frame of --frames (menu screen capture)
     u32 frames = 0;           // draw this many and finish (out-of-match screen tests, same as the editor's --frames)
+    bool touch = false; // --touch: the mouse is a finger, as on a phone (on-screen controls, game/TouchControls.h)
     std::vector<std::pair<u32, std::string>> uiPresses; // --ui-press: press the widget with this name on this frame (screen flow tests)
     std::vector<std::pair<u32, std::string>> playInput; // --play-input: on this frame "x y" (pointer, 1920 x 1080), "click" or a key's name
     bool perfTitle = false;    // --perf-title: window title shows performance numbers in builds without the debug UI (QA, benchmarks)
