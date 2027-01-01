@@ -8,6 +8,9 @@
 
 #include <string_view>
 #include <type_traits>
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 
 // main of the shipping exe (docs/CODING_MODEL.md "Frame loop for running windowed games"). The game writes just one line in app/main.cpp:
 //   MEALKIT_GAME_MAIN(sandbox::GameSession, sandbox::Headless)
@@ -69,8 +72,9 @@ GameMainSpec gameMainSpec(const char* name) {
 } // namespace mealkit::game
 
 // Used once in the game's app/main.cpp. MEALKIT_GAME_NAME is the project name (exe name) passed by mealkit_add_game().
-// Android has no main: the game is a library the NativeActivity loads, and platform/android/Activity.cpp calls mealkitGameMain
-#if defined(__ANDROID__)
+// Android has no main: the game is a library the NativeActivity loads, and platform/android/Activity.cpp calls mealkitGameMain.
+// iOS has one of its own (platform/ios/App.mm), which runs mealkitGameMain on a thread beside UIKit's
+#if defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE)
 #define MEALKIT_GAME_MAIN_NAME mealkitGameMain
 #else
 #define MEALKIT_GAME_MAIN_NAME main

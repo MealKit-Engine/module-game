@@ -158,6 +158,8 @@ void Frontend::update(f64 now, f64 dt, const Input& input, bool padAllowed, Game
     who[0] = {&input, &m_actions, uiMouse, ctx.keyboardAllowed};
     for (u32 p = 1; p < players; ++p) who[p] = {nullptr, &m_guests[p - 1], false, ctx.keyboardAllowed};
     const bool wasTyping = m_ui.editingText(), menuKeys = ctx.keyboardAllowed;
+    const SafeArea& safe = input.safeArea(); // a phone's notch and home bar
+    m_ui.setSafeArea(safe.top, safe.right, safe.bottom, safe.left);
     m_ui.update(who, players, ctx.viewport, dt);
 #if MEALKIT_HAS_AUDIO
     for (const ui::SoundCue& s : m_ui.sounds()) m_config.audio->play2D(s.event);
