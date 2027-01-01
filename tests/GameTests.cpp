@@ -90,6 +90,8 @@ struct SoundCodec { // as in Cook.h
     bool operator==(const SoundCodec&) const = default;
 };
 bool parseSoundCodec(std::string_view text, SoundCodec& out);
+enum class CookTarget : u8;
+bool cookGame(const std::string& outPack, CookTarget target);
 std::string soundCodecText(const SoundCodec& codec);
 std::map<std::string, SoundCodec> clipCodecs(std::string_view events, const std::vector<std::string>& all, const SoundCodec& platform, const SoundCodec& music,
                                              std::vector<std::string>& messages);
@@ -497,6 +499,34 @@ TEST_CASE(game, cook_sound_codecs) {
     codecs = game::clipCodecs(events, all, {Kind::Opus, 64}, vorbis, messages);
     TEST_CHECK(is("sounds/clash.wav", "vorbis 5") && !codecs.count("sounds/plain.wav") && is("sounds/a.wav", "vorbis 3"));
     TEST_CHECK(game::clipCodecs("event a\nclips sounds/a.wav\n\nmusic song\nstems sounds/song.wav\n", all, vorbis, vorbis, messages).empty()); // a file without the key
+}
+
+// What only a model's .import names goes along: the model it holds, with that one's own, and a trail's picture
+TEST_CASE(game, cook_held_models) {
+    const std::string dir = executableDirectory() + "/test_cook_held", models = dir + "/assets/models/", before = projectRoot();
+    const f32 corners[9] = {0, 0, 0, 1, 0, 0, 0, 1, 0};
+    TEST_CHECK(createDirectories(dir + "/assets/models") && createDirectories(dir + "/assets/scenes") && createDirectories(dir + "/assets/textures"));
+    TEST_CHECK(writeTextFile(models + "tri.bin", std::string(reinterpret_cast<const char*>(corners), sizeof(corners))));
+    for (const char* name : {"body.gltf", "sword.gltf", "gem.gltf", "unused.gltf"})
+        TEST_CHECK(writeTextFile(models + name, R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],"buffers":[{"uri":"tri.bin","byteLength":36}],
+"bufferViews":[{"buffer":0,"byteLength":36}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}],"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}]})"));
+    TEST_CHECK(writeTextFile(models + "body.gltf.import", "@format import 1\nattach grip 0 1 0 0 0 0 -\nhold models/sword.gltf grip on Draw off Sheathe stay\n") &&
+               writeTextFile(models + "sword.gltf.import", "@format import 1\nattach a 0 0 0 0 0 0 -\nattach b 0 1 0 0 0 0 -\ntrail a b 0.2 #FFFFFF picture textures/slash.png\nhold models/gem.gltf b\n"));
+    std::string png("\x89PNG\r\n\x1a\n", 8);
+    TEST_CHECK(writeTextFile(dir + "/assets/textures/slash.png", png) && writeTextFile(dir + "/assets/textures/other.png", png));
+    TEST_CHECK(writeTextFile(dir + "/mealkit.project", "@format project 1\nname CookHeld\nscene scenes/main.scene\n") &&
+               writeTextFile(dir + "/assets/scenes/main.scene", "@format scene 2\n\nentity\nid 1\nname Body\nkind solid\nposition 0 0 0\nrotation 0 0 0 1\nscale 1 1 1\ncolor FFFFFFFF\nflags 0\nmodel models/body.gltf\nend\n"));
+    setProjectRoot(dir);
+    std::string error;
+    const std::string pack = dir + "/held.pak";
+    TEST_CHECK(game::cookGame(pack, game::CookTarget{0}) && mountPack(pack, error));
+    std::string all;
+    for (const std::vector<std::string>& entries : mountedPackEntries())
+        for (const std::string& e : entries) all += e + "\n";
+    unmountPacks();
+    setProjectRoot(before);
+    const auto packed = [&](const char* name) { return all.find(name) != std::string::npos; };
+    TEST_CHECK(packed("models/body.gltf") && packed("models/sword.gltf") && packed("models/gem.gltf") && packed("textures/slash.png") && !packed("unused.gltf") && !packed("other.png"));
 }
 
 // What the encoders make: the same bytes twice, smaller, and a refusal with a reason
