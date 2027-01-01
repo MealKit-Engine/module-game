@@ -2,11 +2,17 @@
 
 // What particle effects see of a running match: the surfaces they bounce off (`collide world`), the models they start on and are drawn as, and the
 // camera and graphics preset that thin them out. The game loop and the editor's play mode call these. View side: the simulation is only read
+#include "mealkit/asset/Attached.h"
 #include "mealkit/asset/ModelCache.h"
 #include "mealkit/feedback/Feedback.h"
 #include "mealkit/physics/PhysicsWorld.h"
 #include "mealkit/render/ModelDraw.h"
 #include "mealkit/render/Renderer.h"
+
+#include <functional>
+#include <string>
+#include <unordered_map>
+#include <utility>
 #if MEALKIT_LIVE
 #include "mealkit/live/Server.h"
 #endif
@@ -27,6 +33,51 @@ inline void setEffectAssets(feedback::Player& feedback, asset::ModelCache& model
         render::addModel(out, *model, model->lods[0], {position, color.value, rotation, {size, size, size}});
     });
 }
+
+// The particle effects that models have at their attach points (`effect` lines in <model>.import, asset/Attached.h). Drawing a model holds them, this plays
+// them: provide it as a service (ServiceScope<asset::EffectSink>) and call update() once a frame, before the frame is built
+class AttachedEffects final : public asset::EffectSink {
+public:
+    // picture: of a trail, relative to assets, as the renderer's texture index. Both have to outlive this
+    AttachedEffects(feedback::Player& feedback, std::function<u32(const std::string&)> picture) : m_feedback(feedback), m_picture(std::move(picture)) {}
+    void hold(u64 id, const std::string& effect, Vec3 position, Quat rotation) override {
+        Held& h = m_held[id];
+        if (h.name != effect) { // new, or the model's settings changed
+            m_feedback.stopEffect(h.effect);
+            h.name = effect;
+            h.effect = m_feedback.startEffect(effect, position, rotation);
+        } else if (length(position - h.position) > 5.0f) { // const-ok: m in one frame, a respawn: no particles on the way
+            m_feedback.placeEffect(h.effect, position, rotation);
+        } else {
+            m_feedback.moveEffect(h.effect, position, rotation);
+        }
+        h.position = position;
+        h.seen = true;
+    }
+    u32 picture(const std::string& file) override { return m_picture ? m_picture(file) : ~0u; }
+    void update() { // what no model held since the last call fades out
+        for (auto it = m_held.begin(); it != m_held.end();) {
+            if (std::exchange(it->second.seen, false)) {
+                ++it;
+                continue;
+            }
+            m_feedback.stopEffect(it->second.effect);
+            it = m_held.erase(it);
+        }
+    }
+    u32 count() const { return static_cast<u32>(m_held.size()); }
+
+private:
+    struct Held {
+        std::string name;
+        feedback::EffectHandle effect;
+        Vec3 position;
+        bool seen = false;
+    };
+    feedback::Player& m_feedback;
+    std::function<u32(const std::string&)> m_picture;
+    std::unordered_map<u64, Held> m_held;
+};
 
 // Every frame, so it never points at a finished match. world: null outside a match
 inline void setEffectWorld(feedback::Player& feedback, const physics::PhysicsWorld* world) {
