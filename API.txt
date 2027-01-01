@@ -426,13 +426,13 @@
 +game/SimulationGame.h:48 void SimulationGame::setTuning(const void* tuning) override
 +game/SimulationGame.h:52 reflect::View SimulationGame::stateView() const override
 +game/SimulationGame.h:56 SimDebug* SimulationGame::debug() override
- game/TouchControls.h:25 inline constexpr const char* kTouchScreen
- game/TouchControls.h:26 inline constexpr i32 kTouchLayer  // relative to assets
- game/TouchControls.h:44 class TouchControls
- game/TouchControls.h:47 void TouchControls::update(ui::System& ui, const Input& input, bool wanted)  // After the screens' update, once a frame.
- game/TouchControls.h:48 bool TouchControls::active() const
- game/TouchControls.h:49 const PadState& TouchControls::pad() const  // the fingers are the gamepad: the game gets no mouse
- game/TouchControls.h:50 Vec2 TouchControls::look() const
+ game/TouchControls.h:26 inline constexpr const char* kTouchScreen
+ game/TouchControls.h:27 inline constexpr i32 kTouchLayer  // relative to assets
+ game/TouchControls.h:45 class TouchControls
+ game/TouchControls.h:48 void TouchControls::update(ui::System& ui, const Input& input, const PadState& gamepad, bool wanted)  // After the screens' update, once a frame.
+ game/TouchControls.h:49 bool TouchControls::active() const
+ game/TouchControls.h:50 const PadState& TouchControls::pad() const  // the fingers are the gamepad: the game gets no mouse
+ game/TouchControls.h:51 Vec2 TouchControls::look() const
  game/Views.h:20 render::Viewport splitArea(const render::Viewport& whole, u32 view, u32 count)  // The view's part of `whole`: 1 all of it, 2 left and right halves, 3 and 4 quarters (wit...
  game/Views.h:24 void assignPads(const bool (&connected)[Gamepads::kSlots], u32 players, i32 (&pads)[kMaxLocalPlayers])  // Which gamepad each local player has: a slot, or -1.
  game/Views.h:29 class FrameViews  // The views of one frame.

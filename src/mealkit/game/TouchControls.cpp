@@ -43,6 +43,11 @@ const ButtonName* buttonOf(const std::string& name) {
         if (name == b.name) return &b;
     return nullptr;
 }
+// A stick at rest is never quite at 0
+bool used(const PadState& p) {
+    const f32 most = std::max({std::fabs(p.leftX), std::fabs(p.leftY), std::fabs(p.rightX), std::fabs(p.rightY), p.leftTrigger, p.rightTrigger});
+    return p.connected && (p.buttons != 0 || most > 0.4f);
+}
 bool isStick(const std::string& name) { return name == "LeftStick" || name == "RightStick"; }
 
 } // namespace
@@ -93,7 +98,10 @@ void TouchControls::touch(ui::System& ui, const Input& input, u32 finger, Vec2 a
     }
 }
 
-void TouchControls::update(ui::System& ui, const Input& input, bool wanted) {
+void TouchControls::update(ui::System& ui, const Input& input, const PadState& gamepad, bool wanted) {
+    if (input.mouseDown(MouseButton::Left) || !input.fingers().empty() || !gamepad.connected) m_gamepadPlays = false;
+    else if (used(gamepad)) m_gamepadPlays = true;
+    wanted = wanted && !m_gamepadPlays;
     m_pad = {};
     m_look = {};
     m_vm = {};

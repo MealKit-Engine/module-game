@@ -206,9 +206,9 @@ void Frontend::update(f64 now, f64 dt, const Input& input, bool padAllowed, Game
     m_subtitleVm.linesCount = 0;
     const size_t first = subtitles.size() > m_subtitleVm.lines.size() ? subtitles.size() - m_subtitleVm.lines.size() : 0;
     for (size_t i = first; i < subtitles.size(); ++i) m_subtitleVm.lines[m_subtitleVm.linesCount++].text = subtitleText(m_strings, subtitles[i]);
-    // A phone without a gamepad: the fingers on the game's on-screen controls are one
-    m_touch.update(m_ui, input, input.touch() && uiMouse && players == 1 && m_padOf[0] < 0 && !m_settings.isOpen() &&
-                                    ctx.session.state() == session::SessionState::Running && !ctx.session.isReplay());
+    // A phone: the fingers on the game's on-screen controls are a gamepad, until a real one is used
+    m_touch.update(m_ui, input, padOf(0), input.touch() && uiMouse && players == 1 && !m_settings.isOpen() &&
+                                              ctx.session.state() == session::SessionState::Running && !ctx.session.isReplay());
     if (m_touch.active()) {
         ctx.mouseAllowed = false;
         m_actions.addLook(m_touch.look());

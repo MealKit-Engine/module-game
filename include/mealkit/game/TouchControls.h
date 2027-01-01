@@ -18,7 +18,8 @@ class Input;
 // Start, Back, DPadUp, DPadDown, DPadLeft or DPadRight is that button: the names of "pad" in input.bindings. So what the controls do is written in
 // the bindings already, and every game that can be played with a gamepad needs only the screen. A finger that comes down beside them turns the camera
 // (input::Actions::addLook), if no screen is there.
-// The Frontend shows the screen during a match while the pointer is a finger and no gamepad is connected. Without the file nothing changes:
+// The Frontend shows the screen during a match while the pointer is a finger. A gamepad hides it when it is used, not by being connected (the iOS
+// Simulator always has one), and the next touch brings it back. Without the file nothing changes:
 // the first finger is the left mouse button. To try it on a PC: --touch (the mouse is the finger).
 namespace mealkit::game {
 
@@ -43,8 +44,8 @@ MEALKIT_VIEWMODEL(TouchControlsVm) {
 
 class TouchControls {
 public:
-    // After the screens' update, once a frame. wanted: a match runs, the pointer is a finger and there is no gamepad. Opens and closes the screen
-    void update(ui::System& ui, const Input& input, bool wanted);
+    // After the screens' update, once a frame. gamepad: the real one; wanted: a match runs and the pointer is a finger. Opens and closes the screen
+    void update(ui::System& ui, const Input& input, const PadState& gamepad, bool wanted);
     bool active() const { return m_screen != ui::kNoScreen; } // the fingers are the gamepad: the game gets no mouse
     const PadState& pad() const { return m_pad; }
     Vec2 look() const { return m_look; } // what the other fingers moved this frame, in pixels as at 96 dots an inch
@@ -63,6 +64,7 @@ private:
     void touch(ui::System& ui, const Input& input, u32 finger, Vec2 at, bool starts);
 
     ui::ScreenId m_screen = ui::kNoScreen;
+    bool m_gamepadPlays = false; // it was used after the last touch
     bool m_looked = false, m_exists = false; // whether the game has the file
     TouchControlsVm m_vm;
     PadState m_pad;

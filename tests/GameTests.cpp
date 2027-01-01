@@ -309,11 +309,13 @@ TEST_CASE(game, touch_controls) {
         game::TouchControls touch;
         Input in;
         in.setTouch(true);
+        PadState real;
+        real.connected = true; // a gamepad nobody uses changes nothing
         const auto frame = [&] {
             ui::FrameInput f;
             f.input = &in;
             sys.update(f, {0, 0, 1000, 500}, 0.016);
-            touch.update(sys, in, true);
+            touch.update(sys, in, real, true);
             sys.layout({0, 0, 1000, 500});
             actions.addLook(touch.look());
             actions.update(in, touch.pad(), false, false, 0.016);
@@ -355,7 +357,17 @@ TEST_CASE(game, touch_controls) {
         in.setFinger(6, 850, 450);
         frame();
         TEST_CHECK(actions.down("jump"));
-        touch.update(sys, in, false);
+        in.liftFinger(6);
+        real.buttons = pad::B;
+        frame();
+        TEST_CHECK(!touch.active()); // the real gamepad plays
+        real.buttons = 0;
+        frame();
+        TEST_CHECK(!touch.active());
+        in.setFinger(7, 850, 450);
+        frame();
+        TEST_CHECK(touch.active());
+        touch.update(sys, in, real, false);
         TEST_CHECK(!touch.active() && !touch.pad().connected);
     }
     setProjectRoot(oldRoot);
