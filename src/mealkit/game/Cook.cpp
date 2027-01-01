@@ -991,12 +991,15 @@ bool cookGame(const std::string& outPack, CookTarget target) {
     while (!queue.empty()) {
         const std::string p = queue.front();
         queue.pop_front();
-        if (endsWith(p, ".glb") || endsWith(p, ".gltf") || endsWith(p, ".vrm")) { // only the import settings beside a model name its animation files
+        if (endsWith(p, ".glb") || endsWith(p, ".gltf") || endsWith(p, ".vrm")) { // only the import settings beside a model name its animation and material files
             const std::string settings = projectDir + "/" + assetFilePath(p) + asset::kImportSuffix;
             std::string text;
             std::vector<std::string> problems; // importing the model reports them
-            if (fileExists(settings) && readTextFile(settings, text))
-                for (const std::string& a : asset::readImportOptions(text, settings, problems).animations) reach(a, (p + asset::kImportSuffix).c_str());
+            if (fileExists(settings) && readTextFile(settings, text)) {
+                const asset::ImportOptions options = asset::readImportOptions(text, settings, problems);
+                for (const std::string& a : options.animations) reach(a, (p + asset::kImportSuffix).c_str());
+                for (const asset::ImportMaterial& m : options.materials) reach(m.file, (p + asset::kImportSuffix).c_str());
+            }
         }
         if (binary(p) || endsWith(p, ".gltf")) continue;
         if (endsWith(p, ".scene")) reach(asset::navMeshFileFor(fileStem(p)), nullptr); // no text names it: it goes by the scene's name
@@ -1351,7 +1354,7 @@ int runCookMod(const std::string& folderIn) {
             asset::CookedModel model;
             if (!readTextFile(cookedModel, bytes) || !asset::readCookedModel(bytes, model, ignored)) upToDate = false; // also one of an earlier engine's format
             else if (fileExists(settings)) upToDate = fileWriteTime(cookedModel) >= fileWriteTime(settings);
-            else upToDate = model.collision.kind == asset::CollisionKind::Hull && model.scale == 1.0f && model.attachPoints.empty() && model.animations.empty();
+            else upToDate = model.collision.kind == asset::CollisionKind::Hull && model.scale == 1.0f && model.attachPoints.empty() && model.animations.empty() && model.instances.empty();
         }
         if (upToDate) {
             ++current;
