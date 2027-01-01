@@ -38,7 +38,7 @@ void walk(const std::string& dir, const std::string& prefix, std::vector<std::st
 
 // The cook step turns these into .mkmodel/.mkcam/.mkenv and shipping builds read only those
 bool needsCook(const std::string& path) {
-    for (const char* ext : {".glb", ".gltf", ".hdr"})
+    for (const char* ext : {".glb", ".gltf", ".vrm", ".hdr"})
         if (endsWith(path, ext)) return true;
     return false;
 }

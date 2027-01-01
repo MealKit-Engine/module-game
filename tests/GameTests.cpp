@@ -814,16 +814,18 @@ TEST_CASE(game, make_mod_cooked_models) {
     put("m/assets/models/tree.glb.mkmodel", "cooked");
     put("m/assets/models/cam.glb", "glTF");
     put("m/assets/models/cam.glb.mkcam", "cooked");
+    put("m/assets/models/hero.vrm", "glTF");
+    put("m/assets/models/hero.vrm.mkmodel", "cooked");
     put("m/assets/env/sky.hdr", "#?RADIANCE");
     put("m/assets/env/sky.hdr.mkenv", "cooked");
     put("m/assets/strings/en.txt", "x");
     game::ModPackReport r;
     std::string error;
     TEST_CHECK(game::makeModPack(dir + "/m", dir + "/out/m.pak", r, error));
-    TEST_CHECK(r.files == 4); // en.txt, tree.glb.mkmodel, cam.glb.mkcam, sky.hdr.mkenv: no source
-    TEST_CHECK(r.simFiles.size() == 1 && r.simFiles[0] == "assets/models/tree.glb.mkmodel");
+    TEST_CHECK(r.files == 5); // en.txt, tree.glb.mkmodel, hero.vrm.mkmodel, cam.glb.mkcam, sky.hdr.mkenv: no source
+    TEST_CHECK(r.simFiles.size() == 2 && r.simFiles[1] == "assets/models/tree.glb.mkmodel");
     TEST_CHECK(mountPack(dir + "/out/m.pak", error, "assets/"));
-    TEST_CHECK(fileExists(dir + "/out/assets/models/tree.glb.mkmodel") && !fileExists(dir + "/out/assets/models/tree.glb") && !fileExists(dir + "/out/assets/env/sky.hdr"));
+    TEST_CHECK(fileExists(dir + "/out/assets/models/tree.glb.mkmodel") && !fileExists(dir + "/out/assets/models/tree.glb") && !fileExists(dir + "/out/assets/models/hero.vrm") && !fileExists(dir + "/out/assets/env/sky.hdr"));
     unmountPacks();
     put("n/assets/models/rock.glb", "glTF");
     TEST_CHECK(!game::makeModPack(dir + "/n", dir + "/out/n.pak", r, error) && error.find("rock.glb") != std::string::npos && error.find("mealkit_modcook") != std::string::npos);

@@ -311,18 +311,18 @@ void walk(const std::string& dir, const std::string& prefix, std::vector<std::st
 
 // Binary kinds: not scanned for references
 bool binary(std::string_view p) {
-    for (const char* ext : {".glb", ".png", ".jpg", ".jpeg", ".wav", ".ogg", ".hdr", ".otf", ".ttf", ".mkprobe", ".bin", ".cube", ".navmesh"})
+    for (const char* ext : {".glb", ".vrm", ".png", ".jpg", ".jpeg", ".wav", ".ogg", ".hdr", ".otf", ".ttf", ".mkprobe", ".bin", ".cube", ".navmesh"})
         if (endsWith(p, ext)) return true;
     return false;
 }
 
-// A source the cook step converts: glTF/glb (a model, an animation file, camera clips or several of these) and Radiance HDR (an environment). Each result is an entry
+// A source the cook step converts: glTF/glb/vrm (a model, an animation file, camera clips or several of these) and Radiance HDR (an environment). Each result is an entry
 // "<source path><suffix>" (asset/Cooked.h); shared by cookGame and the mod cook (runCookMod)
 struct CookedEntry {
     std::string suffix, bytes;
     bool compress = true; // RGB9E5 texels barely compress
 };
-bool convertible(std::string_view p) { return endsWith(p, ".glb") || endsWith(p, ".gltf") || endsWith(p, ".hdr"); }
+bool convertible(std::string_view p) { return endsWith(p, ".glb") || endsWith(p, ".gltf") || endsWith(p, ".vrm") || endsWith(p, ".hdr"); }
 
 // false and a reason if nothing could be made of it
 bool cookSource(const std::string& file, std::vector<CookedEntry>& out, std::string& error) {
@@ -968,7 +968,7 @@ bool cookGame(const std::string& outPack, CookTarget target) {
     while (!queue.empty()) {
         const std::string p = queue.front();
         queue.pop_front();
-        if (endsWith(p, ".glb") || endsWith(p, ".gltf")) { // only the import settings beside a model name its animation files
+        if (endsWith(p, ".glb") || endsWith(p, ".gltf") || endsWith(p, ".vrm")) { // only the import settings beside a model name its animation files
             const std::string settings = projectDir + "/" + assetFilePath(p) + asset::kImportSuffix;
             std::string text;
             std::vector<std::string> problems; // importing the model reports them
@@ -1283,7 +1283,7 @@ bool cookGame(const std::string& outPack, CookTarget target) {
     return true;
 }
 
-// mealkit_modcook <mod folder>: writes the cooked siblings of the glTF, glb and HDR files under <folder>/assets ("tree.glb" -> "tree.glb.mkmodel", ".mkcam";
+// mealkit_modcook <mod folder>: writes the cooked siblings of the glTF, glb, vrm and HDR files under <folder>/assets ("tree.glb" -> "tree.glb.mkmodel", ".mkcam";
 // "sky.hdr" -> "sky.hdr.mkenv"), which --make-mod packs in place of the sources. A sibling at least as new as its source is left alone
 int runCookMod(const std::string& folderIn) {
     std::string folder = folderIn;
@@ -1331,7 +1331,7 @@ int runCookMod(const std::string& folderIn) {
         ++made;
     }
     MEALKIT_INFO("ModCook: %zu file(s) cooked, %zu already up to date%s", made, current, failed ? ", some failed (see above)" : "");
-    if (made + current == 0 && failed == 0) MEALKIT_INFO("ModCook: nothing to cook: no .glb, .gltf or .hdr under %s/assets", folder.c_str());
+    if (made + current == 0 && failed == 0) MEALKIT_INFO("ModCook: nothing to cook: no .glb, .gltf, .vrm or .hdr under %s/assets", folder.c_str());
     return failed ? 1 : 0;
 }
 
