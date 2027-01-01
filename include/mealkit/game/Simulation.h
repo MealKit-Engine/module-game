@@ -23,7 +23,8 @@
 //   - previous state for view interpolation
 //   - shadow simulation (PlayOptions::shadow): runs one more World with the same inputs and compares hashes every tick.
 //     On mismatch, pauses and records the first diverged tick and state field differences (catches uninitialized values, global state, pointer order, reading real time)
-//   - recording (PlayOptions::record): tick inputs and hashes, periodic snapshots → pause, single tick step, rewind
+//   - recording (PlayOptions::record): tick inputs and hashes, periodic snapshots → rewind. Off by default, and can change during
+//     the match (setRecording). Pausing and stepping a tick work without it
 //   - hash log/input recording files (PlayOptions::hashLogPath, recordInputsPath): comparison across builds/platforms (game/InputRecord.h)
 //   - desync dump (PlayOptions::desyncDumpDir): keeps kKeepDesyncSnapshots snapshots in multiplayer matches; when the session reports a desync,
 //     reruns from the snapshot before the diverged tick up to that tick and writes the state to a file (game/DesyncDump.h). The current state is left as is
@@ -71,6 +72,7 @@ public:
         m_stepRequests = 0;
         m_replayError.clear();
         m_history = options.record;
+        m_desyncHistory = false;
         m_desyncDumped = false;
         m_joinFailed = false;
         clearHistory();
@@ -246,6 +248,15 @@ public:
         return true;
     }
 
+    void setRecording(bool recording) override {
+        if (recording == m_options.record) return;
+        m_options.record = recording;
+        if (!m_started) return;
+        returnToLive();
+        m_history = recording || m_desyncHistory; // a multiplayer match keeps its few snapshots for desync dumps
+        clearHistory();
+    }
+
     const ShadowStatus& shadow() const override { return m_shadowStatus; }
     const std::string& replayError() const override { return m_replayError; }
 
@@ -253,9 +264,12 @@ private:
     template <class Sample, class OnTick>
     void executeTick(session::Session& session, Sample& sample, OnTick& onTick) {
         const session::TickInputs& inputs = session.inputs(m_nextTick);
-        if (m_nextTick == 0 && !m_history && !session.isOffline() && !m_options.desyncDumpDir.empty()) {
-            m_history = true; // snapshots for desync dumps (match values and whether it's multiplayer are known after the session becomes Running)
-            clearHistory();
+        if (m_nextTick == 0 && !session.isOffline() && !m_options.desyncDumpDir.empty()) {
+            m_desyncHistory = true; // snapshots for desync dumps (match values and whether it's multiplayer are known after the session becomes Running)
+            if (!m_history) {
+                m_history = true;
+                clearHistory();
+            }
         }
         m_previous = m_world->state;
         stepWorld(*m_world, inputs, m_nextTick);
@@ -363,7 +377,7 @@ private:
         m_nextTick = snapshot.tick;
         m_previous = m_world->state;
         m_pending.clear();
-        if (!session.isOffline() && !m_options.desyncDumpDir.empty()) m_history = true; // for desync dumps (couldn't be turned on at tick 0)
+        if (!session.isOffline() && !m_options.desyncDumpDir.empty()) m_history = m_desyncHistory = true; // for desync dumps (couldn't be turned on at tick 0)
         clearHistory();
         m_inputBase = m_nextTick;
         MEALKIT_INFO("Joined the match at tick %u (%zu bytes)", m_nextTick, bytes.size());
@@ -441,6 +455,7 @@ private:
     State m_livePrevious;
 
     bool m_history = false;      // keeps inputs/hashes/snapshots (PlayOptions::record, or desync dumps)
+    bool m_desyncHistory = false; // desync dumps need it, whether or not rewinding is on
     bool m_desyncDumped = false;
     bool m_joinFailed = false;
     InputRecordWriter m_recordWriter;

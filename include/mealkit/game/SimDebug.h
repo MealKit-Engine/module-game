@@ -32,7 +32,10 @@ public:
     virtual Timeline timeline() const = 0;
     virtual void setPaused(bool paused) = 0; // continuing returns to the current tick even while viewing the past
     virtual void stepOnce() = 0;             // one tick forward while paused (from the recording if viewing the past)
-    virtual bool seek(u32 tick) = 0;         // goes to a tick in the recorded range while paused
+    virtual bool seek(u32 tick) = 0;         // goes to a tick in the recorded range while paused (only while recording)
+    // Starts or stops keeping input recordings and snapshots during the match: rewinding reaches back to the tick it was turned on.
+    // Off frees them, and returns to the current tick if a past one is shown. Pausing and stepping work either way
+    virtual void setRecording(bool recording) = 0;
     virtual const ShadowStatus& shadow() const = 0;
     // Description when the result rerun by rewind differs from the recording (undeclared state, determinism violation). Empty string if none
     virtual const std::string& replayError() const = 0;
