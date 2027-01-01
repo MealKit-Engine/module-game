@@ -3,6 +3,7 @@
 #include "mealkit/game/ModPack.h"
 
 #include "mealkit/asset/Cooked.h"
+#include "mealkit/asset/MaterialInstance.h"
 #include "mealkit/asset/SceneNavMesh.h"
 #include "mealkit/render/Environment.h"
 #include "mealkit/render/Sprites.h"
@@ -344,6 +345,28 @@ bool cookSource(const std::string& file, std::vector<CookedEntry>& out, std::str
     const bool isCamera = asset::loadCameraClips(file, clips, cameraError);
     if (isCamera) out.push_back({asset::kCookedCameraSuffix, asset::writeCameraClips(clips), true});
     if (!isModel && !isCamera) return error = modelError, false;
+    return true;
+}
+
+// The pictures a material instance names, compressed for what it uses them for: packed path → bytes. Shipping builds can't compress them.
+// false and a reason if one can't be read (ofMod: that is the game's then, and left out); files that aren't material instances have none
+bool cookMaterialPictures(const std::string& dir, const std::string& text, bool ofMod, std::map<std::string, std::string>& out, std::string& error) {
+    asset::MaterialInstance instance;
+    std::string ignored; // the game and the tools report a broken one
+    if (!asset::parseMaterialInstance(text, instance, ignored)) return true;
+    for (const asset::MaterialPicture& p : asset::kMaterialPictures) {
+        const auto& path = instance.*p.path;
+        if (!path || path->empty()) continue;
+        const std::string packed = assetFilePath(render::cookedTexturePath(*path, p.usage));
+        if (out.count(packed)) continue;
+        const std::string file = dir + "/" + assetFilePath(*path);
+        if (ofMod && !fileExists(file)) continue;
+        std::string image, why = "cannot read the file";
+        asset::CompressedTexture texture;
+        if (!readTextFile(file, image) || !render::loadCompressedTexture(image.data(), image.size(), p.usage, texture, why))
+            return error = std::string(p.key) + " " + *path + ": " + why, false;
+        out[packed] = render::compressedTextureBytes(texture);
+    }
     return true;
 }
 
@@ -988,6 +1011,9 @@ bool cookGame(const std::string& outPack, CookTarget target) {
                 MEALKIT_WARN("Cook: %s, %s is not under assets/, or in none of the languages of voiceLanguages (a file name with a space needs a line of its own: clip <id> <file>)", p.c_str(), missing.c_str());
         }
         addVoiceFiles(all, voiceLanguages, refs);
+        if (asset::MaterialInstance m; endsWith(p, asset::kMaterialInstanceSuffix) && asset::parseMaterialInstance(text, m, error)) // packed compressed, below
+            for (const asset::MaterialPicture& picture : asset::kMaterialPictures)
+                if (const auto& own = m.*picture.path) std::erase(refs, *own);
         if (endsWith(p, ".ui")) uiImages.insert(refs.begin(), refs.end());
         for (const std::string& r : refs) reach(r, nullptr);
     }
@@ -1134,6 +1160,7 @@ bool cookGame(const std::string& outPack, CookTarget target) {
     u32 failed = 0;
     // What the packed models give their surface shaders: texture paths are only known per material
     std::map<std::string, std::vector<asset::SurfaceValue>> surfaceValues; // by shader name
+    std::map<std::string, std::string> materialPictures;
     for (const std::string& p : reached) {
         const std::string packed = assetFilePath(p);
         const auto chunkIt = chunkOf.find(p);
@@ -1174,9 +1201,14 @@ bool cookGame(const std::string& outPack, CookTarget target) {
             ++failed;
             continue;
         }
+        if (endsWith(p, asset::kMaterialInstanceSuffix) && !cookMaterialPictures(projectDir, bytes, false, materialPictures, error)) {
+            MEALKIT_WARN("Cook: %s: %s", p.c_str(), error.c_str());
+            ++failed;
+        }
         const bool compressed = endsWith(p, ".png") || endsWith(p, ".jpg") || endsWith(p, ".jpeg") || endsWith(p, ".ogg");
         pack.add(packed, bytes, !compressed, chunk);
     }
+    for (const auto& [packed, bytes] : materialPictures) pack.add(packed, bytes);
     // Surface shaders: named inside models (mealkit_surface), so all of them ship, compiled. A broken one fails the cook
     if (!web) {
         const std::string shaders = projectDir + "/assets/shaders";
@@ -1297,6 +1329,16 @@ int runCookMod(const std::string& folderIn) {
     walk(folder + "/assets", "assets/", files);
     size_t made = 0, current = 0, failed = 0;
     for (const std::string& rel : files) {
+        if (endsWith(rel, asset::kMaterialInstanceSuffix)) { // its pictures, every time: unchanged ones come from the cache
+            std::map<std::string, std::string> pictures;
+            std::string text, error = "cannot read the file";
+            bool ok = readTextFile(folder + "/" + rel, text) && cookMaterialPictures(folder, text, true, pictures, error);
+            for (const auto& [packed, bytes] : pictures)
+                if (ok && !writeTextFile(folder + "/" + packed, bytes)) ok = false, error = "cannot write " + packed;
+            if (!ok) MEALKIT_ERROR("ModCook: %s: %s", rel.c_str(), error.c_str()), ++failed;
+            else if (!pictures.empty()) ++made;
+            continue;
+        }
         if (!convertible(rel)) continue;
         const std::string file = folder + "/" + rel;
         bool upToDate = false; // a model has a .mkmodel, camera clips a .mkcam, a glTF with both has both

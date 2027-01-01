@@ -831,6 +831,12 @@ TEST_CASE(game, make_mod_cooked_models) {
     TEST_CHECK(!game::makeModPack(dir + "/n", dir + "/out/n.pak", r, error) && error.find("rock.glb") != std::string::npos && error.find("mealkit_modcook") != std::string::npos);
     put("n/assets/models/rock.glb.mkmodel", "cooked");
     TEST_CHECK(game::makeModPack(dir + "/n", dir + "/out/n.pak", r, error));
+    // A material instance's own picture has to be converted too; one that is the game's is not the mod's business
+    put("n/assets/materials/red.material", "@format material 1\nbase models/rock.glb#a\nshadeMultiplyTexture textures/shade.png\nshadingRampTexture textures/game.png\n");
+    put("n/assets/textures/shade.png", "PNG");
+    TEST_CHECK(!game::makeModPack(dir + "/n", dir + "/out/n.pak", r, error) && error.find("textures/shade.png") != std::string::npos && error.find("mealkit_modcook") != std::string::npos);
+    put("n/assets/textures/shade.png.color.mktex", "converted");
+    TEST_CHECK(game::makeModPack(dir + "/n", dir + "/out/n.pak", r, error) && error.empty());
 }
 #endif
 
