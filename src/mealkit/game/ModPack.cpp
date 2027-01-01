@@ -1,10 +1,12 @@
 // Mod pack maker (ModPack.h).
 #include "mealkit/game/ModPack.h"
 
+#include "mealkit/asset/MaterialInstance.h"
 #include "mealkit/core/Log.h"
 #include "mealkit/game/GameData.h"
 #include "mealkit/platform/Pack.h"
 #include "mealkit/platform/Paths.h"
+#include "mealkit/render/SurfaceParams.h"
 
 #if MEALKIT_HAS_NET
 #include "mealkit/online/Online.h"
@@ -38,7 +40,7 @@ void walk(const std::string& dir, const std::string& prefix, std::vector<std::st
 
 // The cook step turns these into .mkmodel/.mkcam/.mkenv and shipping builds read only those
 bool needsCook(const std::string& path) {
-    for (const char* ext : {".glb", ".gltf", ".hdr"})
+    for (const char* ext : {".glb", ".gltf", ".vrm", ".hdr"})
         if (endsWith(path, ext)) return true;
     return false;
 }
@@ -84,6 +86,15 @@ bool makeModPack(const std::string& folderIn, const std::string& outPack, ModPac
         }
         std::string bytes;
         if (!readTextFile(folder + "/" + rel, bytes)) return error = "cannot read " + folder + "/" + rel, false;
+        if (asset::MaterialInstance m; endsWith(rel, ".material") && asset::parseMaterialInstance(bytes, m, error))
+            for (const asset::MaterialPicture& p : asset::kMaterialPictures) {
+                const auto& own = m.*p.path;
+                if (!own || own->empty()) continue;
+                const std::string picture = folder + "/assets/" + *own, cooked = folder + "/assets/" + render::cookedTexturePath(*own, p.usage);
+                if (fileExists(picture) && (!fileExists(cooked) || fileWriteTime(cooked) < fileWriteTime(picture)))
+                    return error = rel + ": its picture " + *own + " isn't converted yet. Run mealkit_modcook " + folder + " first", false;
+            }
+        error.clear();
         pack.add(rel, bytes);
         ++report.files;
         if (readBySimulation(rel)) report.simFiles.push_back(rel);
