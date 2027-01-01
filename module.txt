@@ -3,11 +3,11 @@
 @format module 1
 type engine
 name game
-version 0.2.108
-engine 0.9.105
+version 0.2.109
+engine 0.9.106
 kind view
 layer app
-requires asset 0.29 data 0.1 debug 0.1 feedback 0.8 input 0.3.2 live 0.2 loc 0.1 physics 0.1 render 0.27 rhi 0.1 scene 0.10.0 session 0.1.9 settings 0.3.1 sim 0.1 ui 0.10.1
+requires asset 0.29 data 0.1 debug 0.1 feedback 0.8 input 0.3.3 live 0.2 loc 0.1 physics 0.1 render 0.27 rhi 0.1 scene 0.10.0 session 0.1.9 settings 0.3.1 sim 0.1 ui 0.10.1
 optional net 0.1.16 online 0.4 audio 0.1.20
 tags game
 summary Game boundary, main loop, match service, front end, cooking (splits into game-sim and game in step 4)

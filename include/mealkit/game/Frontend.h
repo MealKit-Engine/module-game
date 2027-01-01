@@ -1,3 +1,4 @@
+// Vendored copy of module-game v0.2.108; change it in that repo (tools\module.ps1 update), not here.
 #pragma once
 
 #include "mealkit/core/Types.h"
@@ -6,6 +7,7 @@
 #include "mealkit/game/MatchService.h"
 #include "mealkit/game/Moderation.h"
 #include "mealkit/game/PhotoMode.h"
+#include "mealkit/game/TouchControls.h"
 #include "mealkit/input/Actions.h"
 #include "mealkit/loc/Strings.h"
 #include "mealkit/platform/Gamepad.h"
@@ -101,6 +103,7 @@ public:
     Moderation& moderation() { return m_moderation; }
     PhotoMode& photo() { return m_photo; }
     const PhotoMode& photo() const { return m_photo; }
+    const TouchControls& touch() const { return m_touch; }
 
 private:
     FrontendConfig m_config;
@@ -115,6 +118,7 @@ private:
     Moderation m_moderation;
     LiveTuning m_viewTuning;
     PhotoMode m_photo;
+    TouchControls m_touch;
     ui::ScreenId m_subtitleScreen = ui::kNoScreen;
     SubtitlesVm m_subtitleVm;
     std::vector<render::PointLight> m_frameLights[kMaxLocalPlayers]; // per view the game's lights + event lights of this frame
