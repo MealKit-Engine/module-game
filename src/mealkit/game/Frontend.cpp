@@ -213,6 +213,12 @@ void Frontend::update(f64 now, f64 dt, const Input& input, bool padAllowed, Game
         ctx.mouseAllowed = false;
         m_actions.addLook(m_touch.look());
     }
+    // Whose pad feels which player's events (afterGameUpdate rumbles them). Not in a replay or photo mode, or without the window
+    m_rumblePlayers = 0;
+    if (padAllowed && !photo && ctx.session.state() == session::SessionState::Running && !ctx.session.isReplay()) {
+        m_rumblePlayers = players;
+        for (u32 p = 0; p < players; ++p) m_rumblePlayer[p] = ctx.session.localPlayerAt(p);
+    }
     const PadState pad = !padAllowed ? none : m_touch.active() ? m_touch.pad() : padOf(0);
     // With the focus on a screen the game gets no keys, but the ui.* actions that move the focus do, except while typing
     m_actions.update(input, photo ? none : pad, ctx.keyboardAllowed, ctx.mouseAllowed, dt, menuKeys && !wasTyping && !m_ui.editingText(), m_ui.takesConfirm());
@@ -235,6 +241,23 @@ void Frontend::update(f64 now, f64 dt, const Input& input, bool padAllowed, Game
 
 void Frontend::afterGameUpdate(Window& window) {
     if (m_photo.active() && window.focused()) window.setCursorCaptured(true);
+    rumblePads(*m_config.feedback);
+}
+
+// Every pad, every frame: what the feedback table asks for the player who holds it, else still (also one that was just handed over)
+template <class Feedback>
+void Frontend::rumblePads(const Feedback& feedback) {
+    if constexpr (requires { feedback.rumble(u8{0}); }) { // feedback 0.9.2
+        for (u32 s = 0; s < Gamepads::kSlots; ++s) {
+            f32 low = 0.0f, high = 0.0f;
+            for (u32 p = 0; p < m_rumblePlayers; ++p) {
+                if (m_padOf[p] != static_cast<i32>(s)) continue;
+                const auto r = feedback.rumble(m_rumblePlayer[p]);
+                low = r.low, high = r.high;
+            }
+            m_pads.rumble(s, low, high);
+        }
+    }
 }
 
 void Frontend::afterBuildFrame(render::FrameParams& frame, u32 view, u32 count) {
