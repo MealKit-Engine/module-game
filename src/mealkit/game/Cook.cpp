@@ -316,7 +316,7 @@ bool binary(std::string_view p) {
     return false;
 }
 
-// A source the cook step converts: glTF/glb (a model, camera clips or both) and Radiance HDR (an environment). Each result is an entry
+// A source the cook step converts: glTF/glb (a model, an animation file, camera clips or several of these) and Radiance HDR (an environment). Each result is an entry
 // "<source path><suffix>" (asset/Cooked.h); shared by cookGame and the mod cook (runCookMod)
 struct CookedEntry {
     std::string suffix, bytes;
@@ -968,6 +968,13 @@ bool cookGame(const std::string& outPack, CookTarget target) {
     while (!queue.empty()) {
         const std::string p = queue.front();
         queue.pop_front();
+        if (endsWith(p, ".glb") || endsWith(p, ".gltf")) { // only the import settings beside a model name its animation files
+            const std::string settings = projectDir + "/" + assetFilePath(p) + asset::kImportSuffix;
+            std::string text;
+            std::vector<std::string> problems; // importing the model reports them
+            if (fileExists(settings) && readTextFile(settings, text))
+                for (const std::string& a : asset::readImportOptions(text, settings, problems).animations) reach(a, (p + asset::kImportSuffix).c_str());
+        }
         if (binary(p) || endsWith(p, ".gltf")) continue;
         if (endsWith(p, ".scene")) reach(asset::navMeshFileFor(fileStem(p)), nullptr); // no text names it: it goes by the scene's name
         std::string text;
@@ -1300,10 +1307,9 @@ int runCookMod(const std::string& folderIn) {
             const std::string settings = file + asset::kImportSuffix;
             std::string bytes, ignored;
             asset::CookedModel model;
-            if (fileExists(settings)) upToDate = fileWriteTime(cookedModel) >= fileWriteTime(settings);
-            else if (readTextFile(cookedModel, bytes) && asset::readCookedModel(bytes, model, ignored))
-                upToDate = model.collision.kind == asset::CollisionKind::Hull;
-            else upToDate = false;
+            if (!readTextFile(cookedModel, bytes) || !asset::readCookedModel(bytes, model, ignored)) upToDate = false; // also one of an earlier engine's format
+            else if (fileExists(settings)) upToDate = fileWriteTime(cookedModel) >= fileWriteTime(settings);
+            else upToDate = model.collision.kind == asset::CollisionKind::Hull && model.scale == 1.0f && model.attachPoints.empty() && model.animations.empty();
         }
         if (upToDate) {
             ++current;
