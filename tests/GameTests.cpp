@@ -63,6 +63,7 @@
 #include "mealkit/sim/TickEvents.h"
 #include "mealkit/sim/TickTimer.h"
 #if MEALKIT_TEST_UI
+#include "../src/mealkit/game/Benchmark.h" // private to the module
 #include "mealkit/game/FrameStats.h"
 #endif
 
@@ -1290,6 +1291,25 @@ TEST_CASE(game, frame_stats) {
     TEST_CHECK(json.rfind("{\"seconds\":", 0) == 0 && json.find("\"frames\":2") != std::string::npos && json.back() == '}');
     TEST_CHECK(json.find("\"game\"") == std::string::npos && json.find("\"render\"") == std::string::npos);
 }
+
+#if MEALKIT_HAS_ZONE_TIMING
+TEST_CASE(game, benchmark_zones) {
+    const auto name = [](u32 i) { return i ? "second" : "first"; };
+    game::Benchmark none({1.0, 0.0});
+    none.frame(0.016, true, nullptr);
+    TEST_CHECK(none.zonesText(name).empty()); // a run that didn't time zones has no zone file
+    game::Benchmark bench({1.0, 0.02});
+    const f64 one[] = {0.001}, two[] = {0.002, 0.030};
+    bench.zones(1, one);
+    TEST_CHECK(!bench.frame(0.030, true, nullptr)); // warmup: neither the frame nor its zones
+    bench.zones(1, one);
+    TEST_CHECK(!bench.frame(0.016, true, nullptr));
+    bench.zones(2, two);
+    TEST_CHECK(!bench.frame(0.040, true, nullptr));
+    TEST_CHECK(bench.framesText() == "16.000\n40.000\n");
+    TEST_CHECK(bench.zonesText(name) == "first\tsecond\n1.000\n2.000\t30.000\n");
+}
+#endif
 #endif
 
 TEST_CASE(game, project_file) {

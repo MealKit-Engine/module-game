@@ -149,6 +149,10 @@ bool writeBenchmark(const Benchmark& bench, const ProjectSettings& project, cons
         return false;
     }
     if (!writeTextFile(path + ".frames", bench.framesText())) MEALKIT_WARN("Cannot write the frame times: %s.frames", path.c_str());
+#if MEALKIT_HAS_ZONE_TIMING
+    if (const std::string zones = bench.zonesText(&profile::zoneName); !zones.empty() && !writeTextFile(path + ".zones", zones))
+        MEALKIT_WARN("Cannot write the zone times: %s.zones", path.c_str());
+#endif
     MEALKIT_INFO("Benchmark report: %s", path.c_str());
     return true;
 }
@@ -865,13 +869,37 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
     const scene::Scene sceneAreas = scene::undrawnObjects(scene, &reflect::moduleObjectTypes()); // decals and water are looked for in these every frame
     f64 idleSeconds = 0.0; // the limiters' part of the last frame
     // The wait for the graphics card comes first, then the input is read: what a player does shows a frame's wait sooner
-    while (renderer.waitForFrame(), window.pumpMessages()) {
+#if MEALKIT_HAS_ZONE_TIMING
+    if (benchmark) profile::setZoneTiming(true); // which part of the game a slow frame went into (<report>.zones)
+    const auto pumped = [&] {
+        MEALKIT_ZONE("Window and input");
+        return window.pumpMessages();
+    };
+#else
+    const auto pumped = [&] { return window.pumpMessages(); };
+#endif
+    const auto waited = [&] {
+        MEALKIT_ZONE("Wait for the graphics card");
+        renderer.waitForFrame();
+    };
+    while (waited(), pumped()) {
         if (win.touch) window.input().setTouch(true);
         if (!win.playInput.empty()) playInput(window, win.playInput, frameCount);
         const f64 now = win.fixedFps > 0.0 ? (fixedTime += 1.0 / win.fixedFps) : nowSeconds();
-        const f64 dt = std::min(now - lastTime, 0.25);
+        const f64 frameTime = now - lastTime; // as it was, for the benchmark
+        const f64 dt = std::min(frameTime, 0.25);
         lastTime = now;
-        models.pump(project.settings.modelStreamBudgetMs); // streamed models finished on workers go to the GPU (no-op when streaming is off)
+#if MEALKIT_HAS_ZONE_TIMING
+        if (benchmark) { // what ran since dt's start, up to here
+            f64 zoneSeconds[profile::kMaxZones];
+            const u32 zones = profile::takeZoneTimes(zoneSeconds);
+            bench.zones(zones, zoneSeconds);
+        }
+#endif
+        { // streamed models finished on workers go to the GPU (no-op when streaming is off)
+            MEALKIT_ZONE("Model streaming");
+            models.pump(project.settings.modelStreamBudgetMs);
+        }
         Input& input = window.input();
         if (exitDeadline > 0.0 && now >= exitDeadline) break;
 
@@ -923,7 +951,10 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         matches.setLocalInputKind(front.actions().lastDevice() == input::Device::Gamepad ? session::InputKind::Gamepad
                                                                                         : session::InputKind::KeyboardMouse);
         matches.setCrossplay(front.settings().values().gameplay.crossplay);
-        matches.update(now);
+        {
+            MEALKIT_ZONE("Online and match");
+            matches.update(now);
+        }
         const session::SessionState state = session.state();
         if (!game->started() && state != session::SessionState::Running && state != session::SessionState::Ended)
             game->lobby(session, gameOptions, ctx.userFolder); // lobby: decide the loadout (confirmed when the host starts)
@@ -1004,12 +1035,18 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
             if (io.WantCaptureMouse) ctx.mouseAllowed = false;
         }
 #endif
-        front.update(now, dt, input, window.focused(), ctx);
+        {
+            MEALKIT_ZONE("Screens (UI)");
+            front.update(now, dt, input, window.focused(), ctx);
+        }
         for (const auto& [pressFrame, node] : win.uiPresses) // screen flow tests: press the widget on this frame (the game receives the action this frame)
             if (pressFrame == frameCount && !front.ui().pressAny(node)) MEALKIT_WARN("--ui-press: no widget '%s' at frame %u", node.c_str(), pressFrame);
         PhotoMode& photo = front.photo();
         const f64 gameDt = photo.gameDt(dt); // photo mode in solo play: 0, or one tick for a step
-        if (!photo.frozen() || gameDt > 0.0) game->update(ctx, gameDt);
+        if (!photo.frozen() || gameDt > 0.0) {
+            MEALKIT_ZONE("Game update");
+            game->update(ctx, gameDt);
+        }
         front.afterGameUpdate(window);
         if (matches.takeQuit()) window.close(); // the game's [Quit]
 #if MEALKIT_HAS_AUDIO
@@ -1017,9 +1054,12 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         audio.setMuted(win.mute || (front.settings().values().audio.muteUnfocused && !window.focused()));
         audio.update(dt);
 #endif
-        setEffectWorld(feedback, game->started() ? game->physics() : nullptr);
-        attachedEffects.update();
-        feedback.update(gameDt);
+        {
+            MEALKIT_ZONE("Effects");
+            setEffectWorld(feedback, game->started() ? game->physics() : nullptr);
+            attachedEffects.update();
+            feedback.update(gameDt);
+        }
         if (game->captureDue()) renderer.requestCapture(win.capturePath.c_str());
         ++frameCount;
         const bool lastFrame = win.frames && frameCount >= win.frames;
@@ -1036,6 +1076,8 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
             const u64 allocsBefore = alloc::threadCount();
 #endif
             renderer.setDecals(project.settings.decals || render::hasDecals(sceneAreas)); // decal objects need no project setting
+            { // the game's view code (GameInstance::render) and what the engine adds to its draw list
+            MEALKIT_ZONE("Draw list");
             views.build(*game, ctx, front, photo.gameTime(now), [&](render::FrameParams& frame, render::DrawList& list) {
                 addEffects(feedback, renderer, frame, list, ctx.view); // effects from the feedback table (drawn after opaque 3D)
                 feedback.addDistortions(list); // rings from `shockwave` rows: only while one is alive
@@ -1045,6 +1087,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
                 frame.time = static_cast<f32>(std::fmod(photo.gameTime(now), 4096.0)); // wind sway (wraps within f32 precision)
                 applyViewStyle(project.settings, frame); // procedural sky, automatic exposure
             });
+            }
 #if MEALKIT_LIVE
             aheadOfCamera = aheadOf(views.frame());
 #endif
@@ -1100,19 +1143,29 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
             debug::flushDebugDraw(views.list(), models.boxMesh(), views.frame(), now, debugUiShown);
 #endif
             const bool active = views.draw(renderer);
-            if (active) front.renderUi(renderer); // after 3D, before debug UI
+            if (active) {
+                MEALKIT_ZONE("UI drawing");
+                front.renderUi(renderer); // after 3D, before debug UI
+            }
 #if MEALKIT_DEBUG_UI
             if (debugUiShown) debugUi.render(renderer, active);
 #endif
-            if (active) renderer.endFrame();
+            if (active) {
+                MEALKIT_ZONE("Present");
+                renderer.endFrame();
+            }
 #if MEALKIT_DEBUG_UI
             if (alloc::counting()) frameAllocs = static_cast<i64>(alloc::threadCount() - allocsBefore);
 #endif
         }
 
         const f64 idleFrom = nowSeconds();
-        limiter.wait();
+        {
+            MEALKIT_ZONE("Frame limiter");
+            limiter.wait();
+        }
         if (slowInBackground) {
+            MEALKIT_ZONE("Frame limiter");
             const bool alone = session.isOffline() || session.state() != session::SessionState::Running;
             const f64 fps = !window.minimized() && window.focused() ? 0.0 : !alone ? 60.0 : window.minimized() ? 15.0 : 30.0;
             if (fps != backgroundFps) backgroundLimiter.setTargetFps(backgroundFps = fps);
@@ -1126,7 +1179,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         const bool perfSample = perf.update(dt, {&renderer, &session, audioStats, game, idleSeconds});
         mem::endFrame(); // nothing from this frame's frame arena is used after this point
         if (loadedAt == 0.0 && game->started()) loadedAt = nowSeconds();
-        if (benchmark && bench.frame(dt, game->started(), perfSample ? &perf.sample() : nullptr, frameAllocs)) {
+        if (benchmark && bench.frame(frameTime, game->started(), perfSample ? &perf.sample() : nullptr, frameAllocs)) {
             exitCode = writeBenchmark(bench, project.settings, spec, renderer, opt, win.benchmarkPath, loadedAt) ? 0 : 1;
             break;
         }
@@ -1158,6 +1211,9 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         }
     }
 
+#if MEALKIT_HAS_ZONE_TIMING
+    profile::setZoneTiming(false);
+#endif
     if (game->started()) game->stop(ctx);
     if (keepingReplays) keepReplay(userFolderPath, project.settings.keepReplays); // the window was closed mid-match
     module.destroy(game);
