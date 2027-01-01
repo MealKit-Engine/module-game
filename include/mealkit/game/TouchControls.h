@@ -24,7 +24,7 @@ class Input;
 namespace mealkit::game {
 
 inline constexpr const char* kTouchScreen = "ui/touch.ui"; // relative to assets
-inline constexpr i32 kTouchLayer = 1;                      // above the HUD, below subtitles and menus
+inline constexpr i32 kTouchLayer = 0;                      // with the HUD, so a dialogue box (layer 1) is in front of it, like the menus
 
 // What touch.ui can show: bind "offsetField leftX leftY" on a stick's knob and "opacityField a" on the look of a held button
 MEALKIT_VIEWMODEL(TouchControlsVm) {

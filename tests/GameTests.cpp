@@ -344,7 +344,7 @@ TEST_CASE(game, touch_controls) {
         frame();
         TEST_CHECK(length(actions.axis2("move")) == 0.0f);
 
-        const ui::ScreenId menu = sys.open("ui/menu.ui", 10);
+        const ui::ScreenId menu = sys.open("ui/menu.ui", 0); // same layer, drawn later
         ScenarioState vm; // a screen shows once it has a view model
         sys.bind(menu, vm);
         frame(), frame();
