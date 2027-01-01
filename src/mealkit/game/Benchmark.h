@@ -1,5 +1,6 @@
 #pragma once
 
+#include "mealkit/core/Profile.h"
 #include "mealkit/game/FrameStats.h"
 
 #include <string>
@@ -59,11 +60,18 @@ public:
     // sample: the batch if a FrameStats period ended this frame, otherwise nullptr. true on the frame measurement finishes.
     // allocations: this frame's render + UI heap allocations, or -1 when not counted
     bool frame(f64 dt, bool running, const FrameSample* sample, i64 allocations = -1);
+    // The zones' own times (core/Profile.h) of the interval this frame's dt covers: call before frame(), which keeps them
+    // with that frame. Without a call a run has no zone file
+    void zones(u32 count, const f64* seconds);
     bool done() const { return m_done; }
     BenchmarkResult result() const;
     // Every measured frame's time, one line in milliseconds each: written beside the report as <report>.frames, for a tool that
     // draws them (MkQA)
     std::string framesText() const;
+    // Which part of the game each of those frames went into: written as <report>.zones. A first line of zone names and one
+    // line per frame of milliseconds under them, tab-separated. A line may be shorter than the first: a zone that hadn't run yet.
+    // Empty when zones() was never called
+    std::string zonesText(const char* (*name)(u32)) const;
 
     // Report text (benchmark.txt). Passes over their target are marked "over target"
     static std::string report(const BenchmarkInfo& info, const BenchmarkResult& result);
@@ -75,6 +83,10 @@ private:
     f64 m_warm = 0.0, m_measured = 0.0;
     bool m_done = false;
     std::vector<f64> m_frameTimes;
+    u32 m_zoneCount = 0;                           // of the frame about to be counted
+    f64 m_zoneNow[profile::kMaxZones] = {};
+    std::vector<f32> m_zoneMs;                     // every measured frame's, one after another
+    std::vector<u32> m_zoneEnd;                    // where each frame's end in m_zoneMs
     // Sum of period batches (weighted by period length)
     f64 m_sampleSeconds = 0.0, m_simSeconds = 0.0, m_gpuSeconds = 0.0, m_cpuSeconds = 0.0;
     f64 m_sim = 0.0, m_draws = 0.0, m_instances = 0.0, m_gpu = 0.0, m_cpu = 0.0;

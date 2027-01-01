@@ -32,6 +32,8 @@ bool Benchmark::frame(f64 dt, bool running, const FrameSample* sample, i64 alloc
         return false;
     }
     m_frameTimes.push_back(dt);
+    for (u32 i = 0; i < m_zoneCount; ++i) m_zoneMs.push_back(static_cast<f32>(m_zoneNow[i] * 1000.0));
+    m_zoneEnd.push_back(static_cast<u32>(m_zoneMs.size()));
     m_measured += dt;
     if (allocations >= 0) {
         const u64 n = static_cast<u64>(allocations);
@@ -70,6 +72,27 @@ std::string Benchmark::framesText() const {
     std::string out;
     out.reserve(m_frameTimes.size() * 8);
     for (const f64 dt : m_frameTimes) appendf(out, "%.3f\n", dt * 1000.0);
+    return out;
+}
+
+void Benchmark::zones(u32 count, const f64* seconds) {
+    m_zoneCount = std::min(count, profile::kMaxZones);
+    std::copy(seconds, seconds + m_zoneCount, m_zoneNow);
+}
+
+std::string Benchmark::zonesText(const char* (*name)(u32)) const {
+    const u32 count = m_zoneCount; // zones only get more, so the last frame has them all
+    if (!count) return {};
+    std::string out;
+    out.reserve(m_zoneMs.size() * 6 + 1024);
+    for (u32 i = 0; i < count; ++i) appendf(out, "%s%s", i ? "\t" : "", name(i));
+    out += '\n';
+    u32 at = 0;
+    for (const u32 end : m_zoneEnd) {
+        for (u32 i = at; i < end; ++i) appendf(out, "%s%.3f", i > at ? "\t" : "", static_cast<f64>(m_zoneMs[i]));
+        out += '\n';
+        at = end;
+    }
     return out;
 }
 
