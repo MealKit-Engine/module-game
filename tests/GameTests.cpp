@@ -216,6 +216,40 @@ TEST_CASE(game, cutscene_cues) {
     setProjectRoot(oldRoot);
 }
 
+// Effects placed in a level: played where the object is (also under a moved parent), until it is hidden or gone, and anew after the player was cleared
+TEST_CASE(game, scene_effects_held) {
+    const std::string oldRoot = projectRoot();
+    const std::string dir = executableDirectory() + "/test_placed";
+    createDirectories(dir + "/assets/effects");
+    setProjectRoot(dir);
+    TEST_CHECK(writeTextFile(dir + "/assets/effects/glow.fx", "@format effect 2\n\nemitter a\n  count 1\n  loop yes\n  lifetime 1\n  lifetimeRandom 0\n"));
+    scene::Scene level;
+    const u32 groupId = level.add(scene::kTypeGroup, "Camp").id;
+    scene::Entity& fire = level.add(scene::kTypeEffect, "Fire");
+    fire.parent = groupId;
+    fire.fields = {{"effect", "glow"}};
+    level.add(scene::kTypeEffect, "Empty"); // no effect picked: nothing
+    feedback::Player player;
+    mealkit::game::AttachedEffects effects(player, {});
+    const auto frames = [&](int n, const std::function<bool(const scene::Entity&)>& hidden = {}) {
+        for (int i = 0; i < n; ++i) {
+            mealkit::game::holdSceneEffects(effects, level, hidden);
+            effects.update();
+            player.update(1.0 / 60.0);
+        }
+    };
+    frames(5);
+    TEST_CHECK(effects.count() == 1 && player.particleCount() > 0);
+    frames(120, [](const scene::Entity&) { return true; });
+    TEST_CHECK(effects.count() == 0 && player.particleCount() == 0);
+    frames(5);
+    player.clear();
+    effects.reset();
+    frames(5);
+    TEST_CHECK(effects.count() == 1 && player.particleCount() > 0);
+    setProjectRoot(oldRoot);
+}
+
 TEST_CASE(game, attached_effects_held) {
     const std::string oldRoot = projectRoot();
     const std::string dir = executableDirectory() + "/test_attached";

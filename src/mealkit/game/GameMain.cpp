@@ -1091,6 +1091,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         {
             MEALKIT_ZONE("Effects");
             setEffectWorld(feedback, game->started() ? game->physics() : nullptr);
+            holdSceneEffects(attachedEffects, sceneAreas); // effects placed in the level
             attachedEffects.update();
             feedback.update(gameDt);
         }

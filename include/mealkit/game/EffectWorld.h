@@ -8,6 +8,7 @@
 #include "mealkit/physics/PhysicsWorld.h"
 #include "mealkit/render/ModelDraw.h"
 #include "mealkit/render/Renderer.h"
+#include "mealkit/scene/Scene.h"
 
 #include <functional>
 #include <string>
@@ -66,6 +67,12 @@ public:
         }
     }
     u32 count() const { return static_cast<u32>(m_held.size()); }
+    // Forgets everything, particles too: what is held next starts anew. For after the player was cleared (the editor's play starting and stopping),
+    // which ends every effect without telling who held it
+    void reset() {
+        for (const auto& [id, h] : m_held) m_feedback.removeEffect(h.effect);
+        m_held.clear();
+    }
 
 private:
     struct Held {
@@ -78,6 +85,20 @@ private:
     std::function<u32(const std::string&)> m_picture;
     std::unordered_map<u64, Held> m_held;
 };
+
+// The particle effects placed in a level (objects of kind scene::kTypeEffect, field `effect`): held like a model's, so call it every frame before
+// update(). One that doesn't loop plays once. hidden: objects left out (the editor's eye icon), may be empty
+inline void holdSceneEffects(AttachedEffects& effects, const scene::Scene& scene, const std::function<bool(const scene::Entity&)>& hidden = {}) {
+    constexpr u64 kPlaced = u64{1} << 63; // apart from the ids of models' effects
+    for (const scene::Entity& e : scene.entities) {
+        if (e.type != scene::kTypeEffect || (hidden && hidden(e))) continue;
+        for (const auto& [key, value] : e.fields) {
+            if (key != "effect" || value.empty()) continue;
+            const scene::Transform world = scene::worldTransform(scene, e);
+            effects.hold(kPlaced | e.id, value, world.position, world.rotation);
+        }
+    }
+}
 
 // Every frame, so it never points at a finished match. world: null outside a match
 inline void setEffectWorld(feedback::Player& feedback, const physics::PhysicsWorld* world) {
