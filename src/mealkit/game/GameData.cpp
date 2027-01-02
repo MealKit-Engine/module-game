@@ -109,7 +109,12 @@ bool loadMatchData(const GameTypes& types, const MatchDataOptions& options, asse
             MEALKIT_INFO("Scene: %s (%zu entities)", scenePath.c_str(), out.scene.entities.size());
         } else {
             out.scene = scene::makeDefault();
-            MEALKIT_INFO("Scene file not found - using the built-in arena");
+            if (out.project.settings.scene.empty()) {
+                MEALKIT_INFO("No start scene set - using the built-in arena");
+            } else {
+                MEALKIT_WARN("Start scene '%s' not found (mealkit.project 'scene') - using the built-in arena instead",
+                             startSceneAsset(out.project.settings).c_str());
+            }
         }
     }
     out.tuning = types.tuningType ? reflect::Instance(*types.tuningType) : reflect::Instance();
