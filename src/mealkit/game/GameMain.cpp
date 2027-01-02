@@ -67,6 +67,7 @@
 #include "mealkit/core/AllocCount.h"
 #include "mealkit/debug/ImGuiLayer.h"
 
+#include <functional>
 #include <imgui.h>
 #endif
 
@@ -1089,7 +1090,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
             renderer.setDecals(project.settings.decals || render::hasDecals(sceneAreas)); // decal objects need no project setting
             { // the game's view code (GameInstance::render) and what the engine adds to its draw list
             MEALKIT_ZONE("Draw list");
-            views.build(*game, ctx, front, photo.gameTime(now), [&](render::FrameParams& frame, render::DrawList& list) {
+            const auto addEngineParts = [&](render::FrameParams& frame, render::DrawList& list) {
                 addEffects(feedback, renderer, frame, list, ctx.view); // effects from the feedback table (drawn after opaque 3D)
                 feedback.addDistortions(list); // rings from `shockwave` rows: only while one is alive
                 if (project.settings.decals) feedback.addDecals(list); // pictures left by `decal` rows (needs Renderer::setDecals, applyRenderStyle)
@@ -1097,7 +1098,9 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
                 sceneWater.add(sceneAreas, renderer, ctx.view, frame, list);
                 frame.time = static_cast<f32>(std::fmod(photo.gameTime(now), 4096.0)); // wind sway (wraps within f32 precision)
                 applyViewStyle(project.settings, frame); // procedural sky, automatic exposure
-            });
+            };
+            // By reference: std::function would copy the captures to the heap every frame
+            views.build(*game, ctx, front, photo.gameTime(now), std::ref(addEngineParts));
             }
 #if MEALKIT_LIVE
             aheadOfCamera = aheadOf(views.frame());
