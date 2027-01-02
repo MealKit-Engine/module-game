@@ -64,6 +64,8 @@ void printGameUsage(const char* name, bool headless) {
                     "  --final-state          print the state numbers at the last tick (STATE path value)\n"
                     "                         and each finished round (ROUND n ticks t winner side) if the game reports rounds (game/Rounds.h)\n"
                     "  --bots <n>             offline: n scripted players in one match, no session (balance runs; confirmed bot commands are left out)\n"
+                    "                         with --final-state also what happened how often (EVENT) and what each player started with (PICK)\n"
+                    "  --vary                 with --bots: each --seed gives the bots another timing and other match start data\n"
                     "  --project <folder>     read assets/ and modules/ from this project folder instead of the one the exe was built from\n"
                     "  --query                print one JSON line at the last tick: QUERY {\"tick\",\"hash\",\"state\":{path:text},\"tuning\":{...}} (needs --exit-tick)\n"
                     "  --query-path <path>    with --query: only this field or subtree (repeatable)\n"
@@ -187,6 +189,7 @@ bool parseGameArgs(int argc, char** argv, MatchOptions& o, WindowOptions* window
         else if (a == "--query-path" && headless && next(v)) o.queryPaths.push_back(v);
         else if (a == "--gym" && headless) o.gym = true;
         else if (a == "--bots" && headless && next(v)) o.bots = u32Of(v);
+        else if (a == "--vary" && headless) o.vary = true;
         else if (a == "--project" && headless && next(v)) setProjectRoot(v);
         else if (a == "--any-build") o.anyBuild = true;
         else if (a == "--user-folder" && !headless && next(v)) o.userFolder = v;

@@ -10,6 +10,7 @@
 #include "mealkit/game/GameOptions.h"
 #include "mealkit/game/Gym.h"
 #include "mealkit/game/InputRecord.h"
+#include "mealkit/game/Loadout.h"
 #include "mealkit/game/DesyncDump.h"
 #include "mealkit/game/ProjectSettings.h"
 #include "mealkit/game/Rounds.h"
@@ -30,6 +31,7 @@
 #include <memory>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <variant>
 
 // Headless run: runs only the World without window/renderer/audio (CI determinism comparison, rule tests, mp_test).
@@ -48,6 +50,8 @@
 //   static void botLoadout(u8 player, session::Session&);       // (optional) bot match start data (mealkit/game/Loadout.h)
 //   static ... gymAction/gymObserve/gymReward/gymDone  // (optional) --gym learning-agent environment (game/Gym.h)
 //   static void round(const World&, game::RoundInfo&); // (optional) which round runs and who won the last (game/Rounds.h, balance runs)
+//   using LoadoutType = Loadout;          // (optional) balance runs list what each player started with (win rate per choice)
+//   static session::PlayerInput botInput(u32 tick, u8 player, const World&); // (optional) --bots: a bot that looks at the match
 //   static void defaults(game::MatchOptions&, const ProjectSettingsType&); // (optional) port/player count/match data defaults
 namespace mealkit::game {
 
@@ -199,8 +203,73 @@ void printRound(RoundLog& log, u32 tick, const World& world) {
     }
 }
 
+// What happened, by kind, for the balance runs: read from the events the World pushed for the view in this tick
+// (world.events, an item with a MEALKIT_ENUM `kind` and optionally `player`). Nothing to add in the game.
+template <class World>
+class EventCount {
+public:
+    void afterTick(const World& world) {
+        if constexpr (kCounts) {
+            for (const auto& e : world.events) {
+                const size_t kind = static_cast<size_t>(e.kind);
+                if (kind >= m_counts.size()) m_counts.resize(kind + 1);
+                ++m_counts[kind].total;
+                if constexpr (requires { e.player; })
+                    if (static_cast<u32>(e.player) < session::kMaxPlayers) ++m_counts[kind].players[static_cast<u32>(e.player)];
+            }
+        }
+    }
+    // "EVENT <kind> <times> <times of player 0>,<of player 1>,..." for every kind of the enum, also those that never happened
+    void print(u32 players) const {
+        if constexpr (kCounts) {
+            using Kind = std::remove_cvref_t<decltype(std::declval<const World&>().events.begin()->kind)>;
+            const std::vector<std::string>& names = reflect::valueOf<Kind>().enumNames;
+            for (size_t kind = 0; kind < names.size(); ++kind) {
+                const Count count = kind < m_counts.size() ? m_counts[kind] : Count{};
+                std::string each;
+                for (u32 p = 0; p < players; ++p) each += (p ? "," : "") + std::to_string(count.players[p]);
+                std::printf("EVENT %s %llu %s\n", names[kind].c_str(), static_cast<unsigned long long>(count.total), each.c_str());
+            }
+        }
+    }
+
+private:
+    static constexpr bool kCounts = requires(const World& w) { requires std::is_enum_v<std::remove_cvref_t<decltype(w.events.begin()->kind)>>; };
+    struct Count {
+        u64 total = 0;
+        u64 players[session::kMaxPlayers] = {};
+    };
+    std::vector<Count> m_counts;
+};
+
+// "PICK <player> <field> <value>" for what each player started with, if the game names its type (LoadoutType)
+template <class Game>
+void printPicks(const MatchInfo& match) {
+    if constexpr (requires { typename Game::LoadoutType; }) {
+        const reflect::TypeInfo& type = reflect::typeOf<typename Game::LoadoutType>();
+        for (u32 p = 0; p < match.playerCount; ++p) {
+            typename Game::LoadoutType loadout{};
+            readLoadout(match, p, loadout); // not sent: the defaults, which is what the game starts the player with
+            for (const reflect::FieldInfo& f : type.fields) {
+                const void* at = reinterpret_cast<const u8*>(&loadout) + f.offset;
+                if (const std::string value = reflect::formatScalar(*f.value, at); !value.empty())
+                    std::printf("PICK %u %s %s\n", p, f.name, value.c_str());
+            }
+        }
+    }
+}
+
+// A fixed scramble of seed and player, so the same seed varies the same way on every PC
+inline u32 balanceVariation(u64 seed, u32 player) {
+    u64 x = seed * 0x9E3779B97F4A7C15ull + player * 0xBF58476D1CE4E5B9ull + 1;
+    x = (x ^ (x >> 30)) * 0x94D049BB133111EBull;
+    return static_cast<u32>(x >> 33);
+}
+
 // --bots <n>: one World with n scripted players, without a session, as fast as it runs. The players get the match start data
 // Game::botLoadout gives them; Game::botCommands (debug commands that keep the command channel tested) are left out.
+// --vary: scripted bots that don't look at the match would play every seed the same, so each seed starts their script at another
+// tick (up to 10 s at 60 Hz) and hands Game::botLoadout another player number, which moves the choices between the seats.
 template <class Game, class World, class Start>
 int runBots(const MatchOptions& options, u64 seed, Start&& start) {
     using State = std::remove_cvref_t<decltype(std::declval<World&>().state)>;
@@ -212,7 +281,8 @@ int runBots(const MatchOptions& options, u64 seed, Start&& start) {
     if constexpr (requires(session::LocalSession& s) { Game::botLoadout(u8{0}, s); }) {
         for (u32 p = 0; p < match.playerCount; ++p) {
             session::LocalSession chooser; // only carries the choice
-            Game::botLoadout(static_cast<u8>(p), chooser);
+            const u32 as = options.vary ? (p + static_cast<u32>(seed % session::kMaxPlayers)) % session::kMaxPlayers : p;
+            Game::botLoadout(static_cast<u8>(as), chooser);
             if (chooser.startOffline(seed, options.matchData)) match.loadouts[p] = chooser.loadout(chooser.localPlayer());
         }
     }
@@ -221,16 +291,30 @@ int runBots(const MatchOptions& options, u64 seed, Start&& start) {
     HashLog hashLog;
     if (!options.hashLogPath.empty() && !hashLog.open(options.hashLogPath)) return 1;
     MEALKIT_INFO("Headless match: %u bot(s), match data %u", match.playerCount, match.matchData);
+    if (options.finalState) printPicks<Game>(match);
+    u32 shift[session::kMaxPlayers] = {};
+    if (options.vary)
+        for (u32 p = 0; p < match.playerCount; ++p) shift[p] = balanceVariation(seed, p) % 600u;
     RoundLog rounds;
+    EventCount<World> events;
     for (u32 t = 0; t <= options.exitTick; ++t) {
         session::TickInputs inputs;
-        for (u32 p = 0; p < match.playerCount; ++p) inputs.players[p] = Game::botInput(t, static_cast<u8>(p));
+        for (u32 p = 0; p < match.playerCount; ++p) {
+            const u8 player = static_cast<u8>(p);
+            if constexpr (requires { Game::botInput(t, player, std::as_const(*world)); })
+                inputs.players[p] = Game::botInput(t, player, std::as_const(*world));
+            else inputs.players[p] = Game::botInput(t + shift[p], player);
+        }
         world->step(inputs);
         if (!options.hashLogPath.empty()) hashLog.write(t, world->hash());
-        if (options.finalState) printRound<Game>(rounds, t, *world);
+        if (options.finalState) {
+            printRound<Game>(rounds, t, *world);
+            events.afterTick(*world);
+        }
     }
     hashLog.close();
     printFinal(options.exitTick, world->hash(), false);
+    if (options.finalState) events.print(match.playerCount);
     if (options.finalState) printFinalState(reflect::typeOf<State>(), &world->state);
     std::fflush(stdout);
     return 0;
