@@ -83,6 +83,12 @@
 
 namespace mealkit::game {
 namespace {
+// Window::setSuspendHandler (engine 0.9.129 on)
+template <class SomeWindow, class Handler>
+void onSuspend(SomeWindow& window, Handler&& handler) {
+    if constexpr (requires { window.setSuspendHandler(handler); }) window.setSuspendHandler(handler);
+}
+
 
 // Prints min-spec hardware measurement results in a shape that's easy to copy into the CHANGELOG.
 int printSystemInfo() {
@@ -523,6 +529,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
 #endif
         std::copy(std::begin(data.contentParts), std::end(data.contentParts), std::begin(c.contentParts));
         for (const PackManifest& m : mountedPackManifests()) c.packs.push_back({m.id, m.version});
+        c.awayPause = project.settings.awayPauseSeconds;
         c.autoDelay = autoDelayOf(project.settings, 1000.0f / static_cast<f32>(reflect::tickRate()));
         c.autoDelay.enabled = c.autoDelay.enabled && !opt.delayGiven; // --delay: fixed
 #if MEALKIT_HAS_NET
@@ -894,6 +901,12 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         MEALKIT_ZONE("Wait for the graphics card");
         renderer.waitForFrame();
     };
+    onSuspend(window, [&](bool away) { // a phone app in the background: pumpMessages returns when it is in front again
+        matches.setAway(away);
+#if MEALKIT_HAS_AUDIO
+        if (away) audio.setMuted(true); // the loop unmutes it
+#endif
+    });
     while (waited(), pumped()) {
         if (win.touch) window.input().setTouch(true);
         if (!win.playInput.empty()) playInput(window, win.playInput, frameCount);

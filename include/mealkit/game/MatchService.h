@@ -62,6 +62,7 @@ struct MatchServiceConfig {
     net::NetConditions conditions; // network condition simulation (--net-lag/--net-jitter/--net-loss)
 #endif
     session::AutoDelay autoDelay;      // automatic input delay adjustment (inputDelay fixed if off)
+    f32 awayPause = 5.0f;              // host: how long a match waits for a player whose app is in the background (s)
     BuildInfo build;        // this build (peers with a different simulation version are rejected; the game version is only shown)
     u64 contentParts[static_cast<u32>(session::ContentPart::Count)] = {}; // content hash components (rejection reasons)
     std::vector<session::PackInfo> packs; // mounted packs (id, version), listed in a rejection
@@ -157,6 +158,10 @@ public:
     // room is announced by whoever is its host (session().passHost, host migration)
     void setRoomTag(const std::string& tag) { m_roomTag = tag; }
 
+    // The app goes to the background (true) and is back (false): Window::setSuspendHandler. In a match the others wait for awayPause seconds, then go
+    // on; who comes back later joins the running match again (phase Connecting, then Running)
+    void setAway(bool away);
+
     // Every frame (before game update): session, online lobby, LAN room announce/search
     void update(f64 now);
     void shutdown();
@@ -181,6 +186,9 @@ private:
     void openFailed(OpenFailure what, const char* message);
     void announceCode();
     net::RelayRoom m_relay;
+    u64 m_relayCode = 0;      // the room this session is in, to come back to it when the connection breaks
+    bool m_relayBack = false; // on the way back
+    f64 m_relayRetry = 0.0;
     u64 m_shownCode = 0;     // browser: the code over the page
     u64 m_announcedCode = 0; // desktop host: the code already said in the chat
 #endif

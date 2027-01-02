@@ -32,6 +32,8 @@ struct MatchOptions {
     u32 physicsThreads = 0; // 0 = auto
     u32 exitTick = 0;       // after running this tick, write FINAL and finish (required for headless unless replaying)
     bool shadow = false;    // shadow simulation
+    u32 awayAtTick = 0; // --away-at <tick>[:seconds]: stops there for that long, as a phone app in the background does (tests)
+    f32 awaySeconds = 10.0f;
     u32 abortHostTick = 0;  // --abort-host-at: the first successor host quits without announcing the disconnect once past this tick (simulated crash, host migration test)
     u32 desyncTestTick = 0; // --desync-test: perturbs physics slightly at this tick to cause a desync on purpose (desync diagnostics test)
     bool anyBuild = false;  // host: also accept peers on other builds (compiler comparison tests)
