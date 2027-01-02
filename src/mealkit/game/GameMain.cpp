@@ -448,8 +448,12 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
 
     render::Renderer renderer;
     // Pipeline cache in the per-game user data folder (project settings aren't loaded yet; the module name is the game's)
-    if (!renderer.init({window.nativeHandle(), window.width(), window.height(), win.vsync, win.debugLayer, win.gpuCapture,
-                        userDataDirectory() + "/" + module.name + "/cache"}))
+    bool rendererReady = false;
+    window.whileAnswering([&] {
+        rendererReady = renderer.init({window.nativeHandle(), window.width(), window.height(), win.vsync, win.debugLayer, win.gpuCapture,
+                                       userDataDirectory() + "/" + module.name + "/cache"});
+    });
+    if (!rendererReady)
         MEALKIT_FATAL("Renderer initialization failed.\n%s", renderer.initError());
     asset::ModelCache models;
     render::ModelUploader modelUploader(renderer);
