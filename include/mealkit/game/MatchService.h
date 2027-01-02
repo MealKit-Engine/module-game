@@ -194,6 +194,7 @@ private:
     f64 m_announceRetry = 0.0;
     bool m_online = false;      // this session uses an online lobby
     bool m_onlineHost = false;
+    bool m_onlineReady = false; // the online service has logged in
     bool m_relayed = false;     // this session uses a relay room
     OpenFailure m_openFailure = OpenFailure::None; // phase Ended until leave
     bool m_quit = false; // quit() was called and nobody took it yet
