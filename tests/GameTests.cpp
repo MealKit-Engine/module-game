@@ -1082,6 +1082,8 @@ TEST_CASE(game, round_log) {
     TEST_CHECK(tick(50, 2, true, game::kNoWinner).empty());
     TEST_CHECK(tick(70, 3, true, game::kNoWinner) == "ROUND 2 ticks 20 winner -"); // straight into the next round
     TEST_CHECK(tick(75, 3, false, 0) == "ROUND 3 ticks 5 winner 0");
+    TEST_CHECK(tick(80, 4, true, game::kNoWinner).empty());
+    TEST_CHECK(log.afterTick(90, {4, false, 1, 0b0101}) == "ROUND 4 ticks 10 winner 1 slots 5"); // a team: its players
 }
 
 TEST_CASE(game, live_rows) {
