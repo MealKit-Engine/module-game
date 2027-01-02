@@ -374,8 +374,12 @@ void MatchService::update(f64 now) {
     if (m_active.state() == session::SessionState::Ended && m_error.empty()) m_error = m_active.endReason();
 #else
     online::Service* online = m_config.online;
+    if (online) online->update(); // also before the login: EOS logs in here
     if (online && online->available()) {
-        online->update();
+        if (!m_onlineReady) {
+            m_onlineReady = true;
+            online->syncAchievements(); // unlocked while offline
+        }
         if (m_online && m_net.state() == session::SessionState::Idle) {
             if (online->lobbyState() == online::LobbyState::Failed) {
                 online->leaveLobby();

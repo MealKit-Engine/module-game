@@ -211,7 +211,7 @@ std::string lobbyStatus(const MatchService& match, const loc::Strings& strings) 
     switch (match.phase()) {
     case MatchPhase::Opening:
 #if MEALKIT_HAS_NET
-        if (match.usesRelay()) return strings.format("title.connecting", {{"count", num(0)}});
+        if (match.usesRelay() || online::Service::lobbyCodes()) return strings.format("title.connecting", {{"count", num(0)}});
         return strings.get(match.config().online && match.config().online->lobbyState() == online::LobbyState::Creating
                                ? "title.steamCreating"
                                : "title.steamJoining");
@@ -224,7 +224,7 @@ std::string lobbyStatus(const MatchService& match, const loc::Strings& strings) 
         {
             const std::string code = match.roomCode() ? " #" + std::to_string(match.roomCode()) : std::string();
             if (session.isHost())
-                return strings.format(match.usesOnline() ? "title.lobbyHostSteam" : "title.lobbyHost",
+                return strings.format(match.hasInviteWindow() ? "title.lobbyHostSteam" : "title.lobbyHost",
                                       {{"count", num(session.lobbyPlayerCount())}, {"max", num(session.maxPlayers())}}) + code;
             return strings.format("title.waiting", {{"count", num(session.lobbyPlayerCount())}}) + code;
         }
@@ -481,10 +481,16 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
 #endif
 
 #if MEALKIT_HAS_NET
-    // Online services (Steam/EOS): if included in the build, logs in at startup (menu [Create Steam Room], accepting friend invites)
+    // Online services (Steam/EOS): if included in the build, logs in at startup (menu [Play online], accepting friend invites). Only a start that
+    // goes straight into an online room waits for it: else a PC without internet would show nothing for seconds (EOS goes on in MatchService::update)
     const bool steamAsked = opt.mode == MatchOptions::Mode::SteamHost || opt.mode == MatchOptions::Mode::SteamJoin;
     online::Service online;
-    if (online::Service::backend() != online::Backend::None && (!automated || steamAsked) && run.onlineService) online.init();
+    const ServiceScope<online::Service> onlineScope{online}; // view and app code: achievements, stats, leaderboards
+    bool onlineStarted = false;
+    if (online::Service::backend() != online::Backend::None && (!automated || steamAsked) && run.onlineService) {
+        online.init(steamAsked ? 15.0 : 0.0);
+        onlineStarted = true;
+    }
     if (steamAsked && !online.available())
         MEALKIT_FATAL("The online backend (%s) is not available. Steam: run the Steam client. EOS: check the internet "
                       "connection. Without an SDK the build has no backend (see " MEALKIT_DOCS_URL
@@ -519,7 +525,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         c.autoDelay = autoDelayOf(project.settings, 1000.0f / static_cast<f32>(reflect::tickRate()));
         c.autoDelay.enabled = c.autoDelay.enabled && !opt.delayGiven; // --delay: fixed
 #if MEALKIT_HAS_NET
-        c.online = online.available() ? &online : nullptr;
+        c.online = onlineStarted ? &online : nullptr;
 #endif
         matches.init(c);
         if (opt.localPlayers != 1 && !matches.setLocalPlayers(opt.localPlayers))
@@ -553,6 +559,11 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
     // Replays (game/InputRecord.h): each match writes to replays/current.rec in the user folder and keeps it when the match ends.
     // With --record-inputs, only to that one file; nothing is written while watching a replay
     const bool watching = !opt.replayInputsPath.empty();
+#if MEALKIT_HAS_NET
+    // Achievements, stats and best scores. A second run of the same ticks must not unlock again
+    if (!userFolderPath.empty()) online.setProgressFile(userFolderPath + "/online.progress");
+    online.setProgressEnabled(!watching && !opt.shadow && !win.rewindTest);
+#endif
     const bool keepingReplays = gameOptions.recordInputsPath.empty() && !watching && !userFolderPath.empty() && !otherFolder &&
                                 project.settings.keepReplays > 0;
     // Crash reports (game/BugReport.h): a crash left by the previous run is bundled first, before current.rec is kept or reused
