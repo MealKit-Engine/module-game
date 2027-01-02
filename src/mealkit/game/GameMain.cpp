@@ -716,7 +716,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
 #if MEALKIT_DEBUG_UI
     // Debug UI (F1): dev builds only (shipping build.bat Export has no ImGui). Created when first turned on (reads fonts)
     debug::ImGuiLayer debugUi;
-    bool debugUiReady = false, debugUiShown = false;
+    bool debugUiReady = false, debugUiShown = false, debugFingers = false;
     // Dev console (F2): types commands of devCommands (game/DevCommands.h)
     bool consoleShown = false, consoleFocus = false;
     char consoleInput[256] = {};
@@ -1050,7 +1050,11 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
                 if (consoleShown) debugUiShown = true;
             }
         }
-        if (input.keyPressed(key::F1) || (win.debugUi && !debugUiReady) || (bugStep == BugStep::Note && !debugUiShown)) {
+        // Without a keyboard: four fingers on the screen
+        const bool fourFingers = input.fingers().size() >= 3; // besides the first, which is the mouse
+        const bool fingersOpen = fourFingers && !debugFingers;
+        debugFingers = fourFingers;
+        if (input.keyPressed(key::F1) || fingersOpen || (win.debugUi && !debugUiReady) || (bugStep == BugStep::Note && !debugUiShown)) {
             if (!debugUiReady) debugUiReady = debugUi.init(window, renderer, {});
             debugUiShown = debugUiReady && !debugUiShown;
         }
@@ -1125,7 +1129,13 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
                                         ImVec2(0.0f, 1.0f)); // bottom left (the game window is top left)
                 if (ImGui::Begin("MealKit", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
                     ImGui::TextUnformatted(perfText.c_str());
-                    ImGui::TextDisabled("F1: hide | F2: console | V: vsync | F9: bug report | F12: screenshot");
+                    if (!input.touch()) {
+                        ImGui::TextDisabled("F1: hide | F2: console | V: vsync | F9: bug report | F12: screenshot");
+                    } else {
+                        if (ImGui::Button("Console")) consoleShown = !consoleShown;
+                        ImGui::SameLine();
+                        ImGui::TextDisabled("Four fingers: hide");
+                    }
                 }
                 ImGui::End();
                 game->debugUi(ctx);
@@ -1148,7 +1158,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
                                 if (consoleLines.size() > 400) consoleLines.erase(consoleLines.begin(), consoleLines.begin() + 100);
                                 consoleInput[0] = 0;
                             }
-                            consoleFocus = true;
+                            consoleFocus = !input.touch(); // there it would ask for the next text at once
                         }
                     }
                     ImGui::End();
