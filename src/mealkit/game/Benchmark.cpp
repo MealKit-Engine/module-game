@@ -135,19 +135,21 @@ BenchmarkResult Benchmark::result() const {
 }
 
 namespace {
-std::vector<std::pair<std::string, std::function<std::string()>>>& sections() {
-    static std::vector<std::pair<std::string, std::function<std::string()>>> list;
+// Kept forever: a function's code can be in a game library that was unloaded since, and then not even its destructor may run
+std::vector<std::pair<std::string, const std::function<std::string()>*>>& sections() {
+    static auto& list = *new std::vector<std::pair<std::string, const std::function<std::string()>*>>;
     return list;
 }
 } // namespace
 
 void addBenchmarkSection(const std::string& name, std::function<std::string()> make) {
+    const auto* kept = new std::function<std::string()>(std::move(make));
     for (auto& entry : sections())
         if (entry.first == name) {
-            entry.second = std::move(make);
+            entry.second = kept;
             return;
         }
-    sections().emplace_back(name, std::move(make));
+    sections().emplace_back(name, kept);
 }
 
 std::string Benchmark::report(const BenchmarkInfo& info, const BenchmarkResult& r) {
@@ -183,7 +185,7 @@ std::string Benchmark::report(const BenchmarkInfo& info, const BenchmarkResult& 
     if (r.hasAllocations)
         appendf(out, "allocations %.2f per frame avg | %llu max | %llu of %u frames (render + UI, main thread)\n", r.allocationsPerFrame,
                 static_cast<unsigned long long>(r.allocationsMax), static_cast<unsigned long long>(r.allocationFrames), r.frames);
-    for (const auto& entry : sections()) out += entry.second();
+    for (const auto& entry : sections()) out += (*entry.second)();
     out += "\n";
 
     if (!r.hasGpuTime) {
