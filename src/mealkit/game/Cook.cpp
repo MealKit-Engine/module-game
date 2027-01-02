@@ -866,7 +866,7 @@ void parallelFor(size_t count, F&& work) {
     for (std::thread& t : pool) t.join();
 }
 
-const char* targetName(CookTarget target) { return target == CookTarget::Web ? "web" : target == CookTarget::Android ? "android" : "desktop"; }
+const char* targetName(CookTarget target) { return target == CookTarget::Web ? "web" : target == CookTarget::Android ? "android" : target == CookTarget::Ios ? "ios" : "desktop"; }
 
 f64 megabytes(u64 bytes) { return static_cast<f64>(bytes) / (1024.0 * 1024.0); }
 
@@ -903,6 +903,10 @@ bool encodeSound(const std::string& wav, const SoundCodec& codec, std::string& o
 
 bool cookGame(const std::string& outPack, CookTarget target) {
     const bool web = target == CookTarget::Web;
+    if (!render::setMobileTextures(target == CookTarget::Android || target == CookTarget::Ios)) {
+        MEALKIT_WARN("Cook: this build can't make ASTC textures for phones (MKRHI_ASTC)");
+        return false;
+    }
     const std::string projectFile = findAsset(kProjectFileName);
     if (projectFile.empty()) {
         MEALKIT_WARN("Cook: %s not found", kProjectFileName);
@@ -1081,7 +1085,7 @@ bool cookGame(const std::string& outPack, CookTarget target) {
         for (size_t i = 0; i < jobs.size(); ++i)
             if (done[i]) soundBytes[jobs[i]] = std::move(results[i]);
     }
-    // Desktop cook: compressedSprites PNGs as BC7 under the same path (render::SpriteTextures goes by content). Not for browsers, which
+    // compressedSprites PNGs as BC7 (phones: ASTC) under the same path (render::SpriteTextures goes by content). Not for browsers, which
     // download the pack and may lack BC7
     std::map<std::string, std::string> spriteBytes;
     if (render::setCompressedSprites(project.settings.compressedSprites); !web && !project.settings.compressedSprites.empty()) {
@@ -1105,7 +1109,7 @@ bool cookGame(const std::string& outPack, CookTarget target) {
             after += results[i].size();
             spriteBytes[jobs[i]] = std::move(results[i]);
         }
-        MEALKIT_INFO("Cook: %zu of %zu sprite images as BC7, %.1f MB of PNG -> %.1f MB before packing", spriteBytes.size(), jobs.size(),
+        MEALKIT_INFO("Cook: %zu of %zu sprite images compressed, %.1f MB of PNG -> %.1f MB before packing", spriteBytes.size(), jobs.size(),
                      static_cast<double>(before) / (1024.0 * 1024.0), static_cast<double>(after) / (1024.0 * 1024.0));
     }
     if (web) {

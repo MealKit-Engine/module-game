@@ -20,7 +20,7 @@ class Input;
 // (input::Actions::addLook), if no screen is there.
 // The Frontend shows the screen during a match while the pointer is a finger. A gamepad hides it when it is used, not by being connected (the iOS
 // Simulator always has one), and the next touch brings it back. Without the file nothing changes:
-// the first finger is the left mouse button. To try it on a PC: --touch (the mouse is the finger).
+// the first finger is the left mouse button. "<action:jump>" in a text names the box for the action, as the theme's "prompt touch.A <text>" says. To try it on a PC: --touch (the mouse is the finger).
 namespace mealkit::game {
 
 inline constexpr const char* kTouchScreen = "ui/touch.ui"; // relative to assets
@@ -65,6 +65,7 @@ private:
 
     ui::ScreenId m_screen = ui::kNoScreen;
     bool m_gamepadPlays = false; // it was used after the last touch
+    i32 m_untilNames = 0; // frames
     bool m_looked = false, m_exists = false; // whether the game has the file
     TouchControlsVm m_vm;
     PadState m_pad;
