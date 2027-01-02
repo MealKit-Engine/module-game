@@ -1125,8 +1125,10 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
 #if MEALKIT_DEBUG_UI
             if (debugUiShown) {
                 debugUi.newFrame();
-                ImGui::SetNextWindowPos(ImVec2(10.0f, static_cast<f32>(window.height()) - 10.0f), ImGuiCond_Always,
-                                        ImVec2(0.0f, 1.0f)); // bottom left (the game window is top left)
+                const ImVec2 screen(static_cast<f32>(window.width()), static_cast<f32>(window.height()));
+                if (input.touch()) // the corners have the notch, the stick and the buttons
+                    ImGui::SetNextWindowPos(ImVec2(screen.x * 0.5f, input.safeArea().top + 10.0f), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.0f));
+                else ImGui::SetNextWindowPos(ImVec2(10.0f, screen.y - 10.0f), ImGuiCond_Always, ImVec2(0.0f, 1.0f)); // bottom left (the game window is top left)
                 if (ImGui::Begin("MealKit", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
                     ImGui::TextUnformatted(perfText.c_str());
                     if (!input.touch()) {
@@ -1140,7 +1142,12 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
                 ImGui::End();
                 game->debugUi(ctx);
                 if (consoleShown) {
-                    ImGui::SetNextWindowSize(ImVec2(680.0f, 320.0f), ImGuiCond_FirstUseEver);
+                    if (input.touch()) {
+                        ImGui::SetNextWindowPos(ImVec2(screen.x * 0.5f, screen.y * 0.5f), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+                        ImGui::SetNextWindowSize(ImVec2(screen.x * 0.7f, screen.y * 0.8f), ImGuiCond_Appearing);
+                    } else {
+                        ImGui::SetNextWindowSize(ImVec2(680.0f, 320.0f), ImGuiCond_FirstUseEver);
+                    }
                     if (ImGui::Begin("Console", &consoleShown)) {
                         ImGui::BeginChild("##consoleOut", ImVec2(0.0f, -ImGui::GetFrameHeightWithSpacing()));
                         for (const std::string& line : consoleLines) ImGui::TextWrapped("%s", line.c_str());
