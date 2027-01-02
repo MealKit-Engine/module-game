@@ -1,4 +1,3 @@
-// Vendored copy of module-game v0.2.108; change it in that repo (tools\module.ps1 update), not here.
 // Unit tests of the game module, built into the engine's mealkit_tests (engine repo builds only; docs/ENGINE_MODULES.md "Tests").
 //   mealkit_tests --only game
 #include <limits>

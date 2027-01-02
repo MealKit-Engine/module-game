@@ -406,26 +406,26 @@
 +game/Simulation.h:48 static constexpr int Simulation::kCatchUpTicks  // for desync dumps (multiplayer matches with recording/rewind off): covers the host's det...
 +game/Simulation.h:49 static constexpr int Simulation::kJoinCatchUpTicks  // max ticks to catch up per frame
 +game/Simulation.h:51 template <class Reset> void Simulation::start(const PlayOptions& options, f32 tickDt, Reset&& reset)
-+game/Simulation.h:85 void Simulation::stop()  // Ends the match (discards the World, closes files).
-+game/Simulation.h:98 bool Simulation::started() const
-+game/Simulation.h:99 bool Simulation::finished() const
-+game/Simulation.h:100 u32 Simulation::nextTick() const
-+game/Simulation.h:101 World& Simulation::world()
-+game/Simulation.h:102 const World& Simulation::world() const
-+game/Simulation.h:103 const State& Simulation::previous() const
-+game/Simulation.h:105 f32 Simulation::alpha() const  // Interpolation fraction between the previous tick and this tick (1 when paused)
-+game/Simulation.h:113 template <class F> void Simulation::forEachPendingInput(F&& f, u32 localPlayer = 0) const  // My inputs sent but not yet executed (in target tick order): f(target tick, const sessio...
-+game/Simulation.h:119 bool Simulation::captureDue()
-+game/Simulation.h:124 f64 Simulation::takeSimMsPerTick()
-+game/Simulation.h:134 template <class Sample, class OnTick> void Simulation::update(session::Session& session, f64 dt, Sample&& sample, OnTick&& onTick)  // Every frame.
-+game/Simulation.h:174 template <class F> void Simulation::modifyWorlds(F&& f)  // Mid-match changes like tuning changes: applied identically to the real and shadow World...
-+game/Simulation.h:185 Timeline Simulation::timeline() const override
-+game/Simulation.h:199 void Simulation::setPaused(bool paused) override
-+game/Simulation.h:206 void Simulation::stepOnce() override
-+game/Simulation.h:212 bool Simulation::seek(u32 tick) override
-+game/Simulation.h:251 void Simulation::setRecording(bool recording) override
-+game/Simulation.h:260 const ShadowStatus& Simulation::shadow() const override
-+game/Simulation.h:261 const std::string& Simulation::replayError() const override
++game/Simulation.h:86 void Simulation::stop()  // Ends the match (discards the World, closes files).
++game/Simulation.h:99 bool Simulation::started() const
++game/Simulation.h:100 bool Simulation::finished() const
++game/Simulation.h:101 u32 Simulation::nextTick() const
++game/Simulation.h:102 World& Simulation::world()
++game/Simulation.h:103 const World& Simulation::world() const
++game/Simulation.h:104 const State& Simulation::previous() const
++game/Simulation.h:106 f32 Simulation::alpha() const  // Interpolation fraction between the previous tick and this tick (1 when paused)
++game/Simulation.h:114 template <class F> void Simulation::forEachPendingInput(F&& f, u32 localPlayer = 0) const  // My inputs sent but not yet executed (in target tick order): f(target tick, const sessio...
++game/Simulation.h:120 bool Simulation::captureDue()
++game/Simulation.h:125 f64 Simulation::takeSimMsPerTick()
++game/Simulation.h:135 template <class Sample, class OnTick> void Simulation::update(session::Session& session, f64 dt, Sample&& sample, OnTick&& onTick)  // Every frame.
++game/Simulation.h:175 template <class F> void Simulation::modifyWorlds(F&& f)  // Mid-match changes like tuning changes: applied identically to the real and shadow World...
++game/Simulation.h:186 Timeline Simulation::timeline() const override
++game/Simulation.h:200 void Simulation::setPaused(bool paused) override
++game/Simulation.h:207 void Simulation::stepOnce() override
++game/Simulation.h:213 bool Simulation::seek(u32 tick) override
++game/Simulation.h:252 void Simulation::setRecording(bool recording) override
++game/Simulation.h:261 const ShadowStatus& Simulation::shadow() const override
++game/Simulation.h:262 const std::string& Simulation::replayError() const override
 +game/SimulationGame.h:21 template <class World>struct TuningTypeOf
 +game/SimulationGame.h:23 using type = std::remove_cvref_t<TuningTypeOf::decltype(std::declval<World&>().tuning)>
 +game/SimulationGame.h:27 struct TuningTypeOf<World>

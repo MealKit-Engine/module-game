@@ -4,7 +4,7 @@
 type engine
 name game
 version 0.2.131
-engine 0.9.136
+engine 0.9.137
 kind view
 layer app
 requires asset 0.38 data 0.1 debug 0.1 feedback 0.8 input 0.3.4 live 0.2 loc 0.1 physics 0.1 render 0.31 rhi 0.1 scene 0.14 session 0.1.9 settings 0.3.1 sim 0.1 ui 0.10.4

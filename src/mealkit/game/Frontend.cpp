@@ -1,4 +1,3 @@
-// Vendored copy of module-game v0.2.108; change it in that repo (tools\module.ps1 update), not here.
 #include "mealkit/game/Frontend.h"
 
 #include "mealkit/render/ModelDraw.h"
