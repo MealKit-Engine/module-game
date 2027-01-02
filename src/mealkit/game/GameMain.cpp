@@ -716,7 +716,8 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
 #if MEALKIT_DEBUG_UI
     // Debug UI (F1): dev builds only (shipping build.bat Export has no ImGui). Created when first turned on (reads fonts)
     debug::ImGuiLayer debugUi;
-    bool debugUiReady = false, debugUiShown = false;
+    bool debugUiReady = false, debugUiShown = false, debugFingers = false;
+    bool numbersOpen = false; // on a phone: the window with the numbers is more than its title bar
     // Dev console (F2): types commands of devCommands (game/DevCommands.h)
     bool consoleShown = false, consoleFocus = false;
     char consoleInput[256] = {};
@@ -1050,7 +1051,11 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
                 if (consoleShown) debugUiShown = true;
             }
         }
-        if (input.keyPressed(key::F1) || (win.debugUi && !debugUiReady) || (bugStep == BugStep::Note && !debugUiShown)) {
+        // Without a keyboard: four fingers on the screen
+        const bool fourFingers = input.fingers().size() >= 3; // besides the first, which is the mouse
+        const bool fingersOpen = fourFingers && !debugFingers;
+        debugFingers = fourFingers;
+        if (input.keyPressed(key::F1) || fingersOpen || (win.debugUi && !debugUiReady) || (bugStep == BugStep::Note && !debugUiShown)) {
             if (!debugUiReady) debugUiReady = debugUi.init(window, renderer, {});
             debugUiShown = debugUiReady && !debugUiShown;
         }
@@ -1121,16 +1126,34 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
 #if MEALKIT_DEBUG_UI
             if (debugUiShown) {
                 debugUi.newFrame();
-                ImGui::SetNextWindowPos(ImVec2(10.0f, static_cast<f32>(window.height()) - 10.0f), ImGuiCond_Always,
-                                        ImVec2(0.0f, 1.0f)); // bottom left (the game window is top left)
-                if (ImGui::Begin("MealKit", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+                const ImVec2 screen(static_cast<f32>(window.width()), static_cast<f32>(window.height()));
+                if (input.touch()) { // the corners have the notch, the stick and the buttons: a title bar at the bottom that a tap opens
+                    ImGui::SetNextWindowPos(ImVec2(screen.x * 0.5f, screen.y - input.safeArea().bottom - 10.0f), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+                    ImGui::SetNextWindowCollapsed(!numbersOpen, ImGuiCond_Always);
+                } else {
+                    ImGui::SetNextWindowPos(ImVec2(10.0f, screen.y - 10.0f), ImGuiCond_Always, ImVec2(0.0f, 1.0f)); // bottom left (the game window is top left)
+                }
+                const bool numbers = ImGui::Begin("MealKit", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+                if (input.touch() && ImGui::IsItemClicked()) numbersOpen = !numbersOpen; // the title bar
+                if (numbers) {
                     ImGui::TextUnformatted(perfText.c_str());
-                    ImGui::TextDisabled("F1: hide | F2: console | V: vsync | F9: bug report | F12: screenshot");
+                    if (!input.touch()) {
+                        ImGui::TextDisabled("F1: hide | F2: console | V: vsync | F9: bug report | F12: screenshot");
+                    } else {
+                        if (ImGui::Button("Console")) consoleShown = !consoleShown;
+                        ImGui::SameLine();
+                        ImGui::TextDisabled("Four fingers: hide");
+                    }
                 }
                 ImGui::End();
                 game->debugUi(ctx);
                 if (consoleShown) {
-                    ImGui::SetNextWindowSize(ImVec2(680.0f, 320.0f), ImGuiCond_FirstUseEver);
+                    if (input.touch()) {
+                        ImGui::SetNextWindowPos(ImVec2(screen.x * 0.5f, screen.y * 0.5f), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+                        ImGui::SetNextWindowSize(ImVec2(screen.x * 0.7f, screen.y * 0.8f), ImGuiCond_Appearing);
+                    } else {
+                        ImGui::SetNextWindowSize(ImVec2(680.0f, 320.0f), ImGuiCond_FirstUseEver);
+                    }
                     if (ImGui::Begin("Console", &consoleShown)) {
                         ImGui::BeginChild("##consoleOut", ImVec2(0.0f, -ImGui::GetFrameHeightWithSpacing()));
                         for (const std::string& line : consoleLines) ImGui::TextWrapped("%s", line.c_str());
@@ -1148,7 +1171,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
                                 if (consoleLines.size() > 400) consoleLines.erase(consoleLines.begin(), consoleLines.begin() + 100);
                                 consoleInput[0] = 0;
                             }
-                            consoleFocus = true;
+                            consoleFocus = !input.touch(); // there it would ask for the next text at once
                         }
                     }
                     ImGui::End();
