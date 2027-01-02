@@ -7,6 +7,7 @@
 #include "mealkit/game/MatchService.h"
 #include "mealkit/game/Moderation.h"
 #include "mealkit/game/PhotoMode.h"
+#include "mealkit/game/StageCues.h"
 #include "mealkit/game/TouchControls.h"
 #include "mealkit/input/Actions.h"
 #include "mealkit/loc/Strings.h"
@@ -89,6 +90,8 @@ public:
     // After game.buildFrame: world-space UI camera, sound listener position, feedback screen color (added to the frame's tint)
     // view of count: split screen calls it for each in order (game::FrameViews does)
     void afterBuildFrame(render::FrameParams& frame, u32 view = 0, u32 count = 1);
+    // After game.buildFrame of the first view: sounds, effects and subtitles of the cutscene it plays (FrameViews does)
+    void playStage(const render::FrameParams& frame, const scene::Scene* scene);
     // After game.update: photo mode holds the cursor, which the game may have let go
     void afterGameUpdate(Window& window);
     // After 3D, before debug/editor UI
@@ -125,6 +128,7 @@ private:
     TouchControls m_touch;
     ui::ScreenId m_subtitleScreen = ui::kNoScreen;
     SubtitlesVm m_subtitleVm;
+    StageCues m_stageCues;
     std::vector<render::PointLight> m_frameLights[kMaxLocalPlayers]; // per view the game's lights + event lights of this frame
     std::vector<std::pair<Vec3, Vec3>> m_ears; // several views: where each hears from and its direction
     bool m_hasSubtitleScreen = false;

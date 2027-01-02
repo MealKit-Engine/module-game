@@ -1,6 +1,8 @@
 // Vendored copy of module-game v0.2.108; change it in that repo (tools\module.ps1 update), not here.
 #include "mealkit/game/Frontend.h"
 
+#include "mealkit/render/ModelDraw.h"
+
 #if MEALKIT_HAS_AUDIO
 #include "mealkit/audio/Audio.h"
 #endif
@@ -24,6 +26,14 @@ std::string subtitleText(const loc::Strings& strings, const Subtitle& subtitle) 
         if (const std::string name = "speaker." + subtitle.speaker; !subtitle.speaker.empty() && strings.has(name))
             return strings.get(name) + ": " + strings.get(subtitle.key);
     return strings.get(subtitle.key);
+}
+
+// A cutscene's: who speaks goes by "speaker.<name>" or as it is, the line is a key or the text itself
+std::string stagedText(const loc::Strings& strings, const std::pair<std::string, std::string>& line) {
+    const std::string text = strings.has(line.second) ? strings.get(line.second) : line.second;
+    if (line.first.empty()) return text;
+    const std::string name = "speaker." + line.first;
+    return (strings.has(name) ? strings.get(name) : line.first) + ": " + text;
 }
 
 // The cook step's encoders for audio/encode (audio 0.1.13 on), so MkAudio can play a clip as it is shipped. Development builds only
@@ -195,7 +205,7 @@ void Frontend::update(f64 now, f64 dt, const Input& input, bool padAllowed, Game
     struct NoSubtitle { std::string key, speaker; };
     const std::vector<NoSubtitle> subtitles; // no sound, so nothing to subtitle
 #endif
-    const bool showSubtitles = m_hasSubtitleScreen && m_settings.values().gameplay.subtitles && !subtitles.empty();
+    const bool showSubtitles = m_hasSubtitleScreen && m_settings.values().gameplay.subtitles && (!subtitles.empty() || !m_stageCues.subtitles().empty());
     if (showSubtitles && !m_ui.isOpen(m_subtitleScreen)) {
         m_subtitleScreen = m_ui.open(kSubtitleScreen, kSubtitleLayer);
         m_ui.bind(m_subtitleScreen, m_subtitleVm);
@@ -204,8 +214,11 @@ void Frontend::update(f64 now, f64 dt, const Input& input, bool padAllowed, Game
         m_subtitleScreen = ui::kNoScreen;
     }
     m_subtitleVm.linesCount = 0;
-    const size_t first = subtitles.size() > m_subtitleVm.lines.size() ? subtitles.size() - m_subtitleVm.lines.size() : 0;
-    for (size_t i = first; i < subtitles.size(); ++i) m_subtitleVm.lines[m_subtitleVm.linesCount++].text = subtitleText(m_strings, subtitles[i]);
+    const auto& staged = m_stageCues.subtitles(); // the running cutscene's, below those of sounds
+    const size_t all = subtitles.size() + staged.size(), most = m_subtitleVm.lines.size();
+    for (size_t i = all > most ? all - most : 0; i < all; ++i)
+        m_subtitleVm.lines[m_subtitleVm.linesCount++].text =
+            i < subtitles.size() ? subtitleText(m_strings, subtitles[i]) : stagedText(m_strings, staged[i - subtitles.size()]);
     // A phone: the fingers on the game's on-screen controls are a gamepad, until a real one is used
     m_touch.update(m_ui, input, padOf(0), input.touch() && uiMouse && players == 1 && !m_settings.isOpen() &&
                                               ctx.session.state() == session::SessionState::Running && !ctx.session.isReplay());
@@ -258,6 +271,15 @@ void Frontend::rumblePads(const Feedback& feedback) {
             m_pads.rumble(s, low, high);
         }
     }
+}
+
+void Frontend::playStage(const render::FrameParams& frame, const scene::Scene* scene) {
+#if MEALKIT_HAS_AUDIO
+    audio::Engine* audio = m_config.audio;
+#else
+    audio::Engine* audio = nullptr;
+#endif
+    m_stageCues.update(render::stageOf(frame), scene, *m_config.feedback, audio);
 }
 
 void Frontend::afterBuildFrame(render::FrameParams& frame, u32 view, u32 count) {
