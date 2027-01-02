@@ -201,9 +201,14 @@ MEALKIT_STRUCT(ProjectSettings) {
     MEALKIT_VIEW_FIELD(f32, ambientOcclusionRadius, 0.6f, "Ambient occlusion: radius (world units)");
     MEALKIT_VIEW_FIELD(f32, ambientOcclusionStrength, 1.0f, "Ambient occlusion: strength (0-4)");
     MEALKIT_VIEW_FIELD(u32, ambientOcclusionSamples, 8, "Ambient occlusion: samples per pixel (4-16; about 0.06 ms each at 720p)");
-    // Probe volume global illumination (prototype, render::Renderer::setProbeGi): off by default; a fixed 8 x 4 x 8 grid of ambient cubes over the box around the center
-    // (half sizes below, in meters), refreshed a few probes per frame from small scene renders. Surfaces inside the box take their ambient light from it. Needs compute
-    MEALKIT_VIEW_FIELD(bool, probeGi, false, "Probe volume GI (colored bounce light and darker covered corners in a box around the center; about +0.9 ms at 2 probes per frame, +0.25 ms for each more; nothing while the scene stands still)");
+    // Dynamic global illumination (render::Renderer::setDynamicGi): off by default; light probes around the camera, nothing to place. Takes the place of the probe volume
+    // below and of gi_volume objects. probeGiPerFrame counts for it too. Needs compute, quality High only, not in browsers
+    MEALKIT_VIEW_FIELD(bool, dynamicGi, false, "Dynamic global illumination (surfaces light and color each other around the camera, follows moving lights and objects, no volumes needed; quality High only)");
+    MEALKIT_VIEW_FIELD(f32, dynamicGiDistance, 48.0f, "Dynamic global illumination: how far from the camera (m, 12-240; shorter is finer: small rooms want 24)");
+    MEALKIT_VIEW_FIELD(f32, dynamicGiIntensity, 1.0f, "Dynamic global illumination: strength (0-4)");
+    // Probe volume global illumination (render::Renderer::setProbeGi): off by default; a fixed 8 x 6 x 8 grid of light probes over the box around the center
+    // (half sizes below, in meters). Surfaces inside the box take their ambient light from it. Needs compute
+    MEALKIT_VIEW_FIELD(bool, probeGi, false, "Probe volume GI (colored bounce light and darker covered corners in a box around the center; nothing while the scene stands still)");
     MEALKIT_VIEW_FIELD(f32, probeGiCenterX, 0.0f, "Probe GI: box center x (m)");
     MEALKIT_VIEW_FIELD(f32, probeGiCenterY, 2.0f, "Probe GI: box center y (m)");
     MEALKIT_VIEW_FIELD(f32, probeGiCenterZ, 0.0f, "Probe GI: box center z (m)");
