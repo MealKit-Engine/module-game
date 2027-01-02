@@ -37,6 +37,13 @@ enum class MatchPhase : u8 {
     Ended,      // disconnected (error() is the reason). leave to go to the menu
 };
 
+// Why there is no room after host, hostOnline, join or joinOnline (phase Ended, until leave)
+enum class OpenFailure : u8 {
+    None,
+    Host, // the room couldn't be opened: the relay server or the online service can't be reached
+    Join, // the room couldn't be entered: a wrong or old code most of the time
+};
+
 struct MatchServiceConfig {
     u64 contentHash = 0;
     bool acceptOtherBuilds = false; // for tests (--any-build)
@@ -102,7 +109,8 @@ public:
     bool host(u16 port = 0, u32 maxPlayers = 0);       // a relay room if one is configured, else IP/LAN (0 = default)
     bool hostDirect(u16 port = 0, u32 maxPlayers = 0); // IP/LAN room even with a relay (--host)
     bool hostOnline(u32 maxPlayers = 0);               // online friends lobby (Steam). Only when onlineAvailable
-    bool join(const std::string& address);             // "address[:port]" (the address from the LAN room list too) or a relay room code
+    // "address[:port]" (the address from the LAN room list too), or a room code where joinsByCode: six digits, also written "123 456"
+    bool join(const std::string& address);
     bool joinOnline(u64 lobbyId);
     // A saved replay straight into a match (no network, my input is discarded). When the match ends and returnToLobby is called, back to the menu (game/InputRecord.h)
     bool playReplay(const InputRecording& recording);
@@ -125,11 +133,15 @@ public:
     bool onlineAvailable() const;
     bool usesOnline() const { return m_online; }
     bool usesRelay() const { return m_relayed; } // this session is in a relay room
-    u64 roomCode() const;                        // the relay room's code, 0 if none
-    void inviteFriends(); // friend invite window of the online lobby
+    // The code others type to come in (relay room, Epic lobby), 0 if this room has none: a direct room or a Steam lobby
+    u64 roomCode() const;
+    bool joinsByCode() const;     // join takes room codes: a relay is configured (its rooms, then) or the online service has codes
+    void inviteFriends();         // friend invite window of the online lobby
+    bool hasInviteWindow() const; // there is such a window for this room
 
     MatchPhase phase() const;
     const std::string& error() const { return m_error; }
+    OpenFailure openFailure() const { return m_openFailure; }
     bool isHost() const { return m_active.isHost(); }
     bool isOffline() const { return m_active.isOffline(); }
     u16 port() const { return m_port; }
@@ -166,6 +178,8 @@ private:
     bool joinRelay(u64 code);
     void updateRelay();
     void leaveRelay();
+    void openFailed(OpenFailure what, const char* message);
+    void announceCode();
     net::RelayRoom m_relay;
     u64 m_shownCode = 0;     // browser: the code over the page
     u64 m_announcedCode = 0; // desktop host: the code already said in the chat
@@ -181,7 +195,7 @@ private:
     bool m_online = false;      // this session uses an online lobby
     bool m_onlineHost = false;
     bool m_relayed = false;     // this session uses a relay room
-    bool m_relayFailed = false; // the room couldn't be opened or entered: phase Ended until leave
+    OpenFailure m_openFailure = OpenFailure::None; // phase Ended until leave
     bool m_quit = false; // quit() was called and nobody took it yet
     f64 m_now = 0.0;
 };
