@@ -709,6 +709,182 @@ TEST_CASE(game, room_code_failures) {
 }
 #endif
 
+#if MEALKIT_HAS_NET
+// The connection to the relay breaks in a match: the player goes back into the same room by themselves and is in the running match again. The relay
+// here speaks as much of tools/relay.py as one room needs
+TEST_CASE(game, relay_connection_breaks) {
+    struct Relay {
+        struct Member {
+            net::TcpStream stream;
+            u64 id = 0;
+            bool open = false;
+            std::vector<u8> in;
+        };
+        net::TcpListener listener;
+        std::vector<std::unique_ptr<Member>> members;
+        u64 ids = 0, owner = 0;
+        bool refuse = false;
+
+        static void frame(Member& m, u8 opcode, const std::vector<u8>& data) {
+            std::vector<u8> out = {static_cast<u8>(0x80 | opcode)};
+            if (data.size() < 126) out.push_back(static_cast<u8>(data.size()));
+            else out.insert(out.end(), {126, static_cast<u8>(data.size() >> 8), static_cast<u8>(data.size())});
+            out.insert(out.end(), data.begin(), data.end());
+            m.stream.send(out.data(), static_cast<u32>(out.size()));
+        }
+        static void text(Member& m, const std::string& line) { frame(m, 1, {line.begin(), line.end()}); }
+        void remove(size_t i) {
+            const u64 id = members[i]->id;
+            members.erase(members.begin() + static_cast<std::ptrdiff_t>(i));
+            if (id != owner) return;
+            owner = 0;
+            for (const auto& m : members)
+                if (m->id && !owner) owner = m->id;
+            for (const auto& m : members)
+                if (m->id) text(*m, "owner " + std::to_string(owner));
+        }
+        void drop(u64 id) {
+            for (size_t i = members.size(); i-- > 0;)
+                if (members[i]->id == id) remove(i);
+        }
+        void message(Member& m, u8 opcode, std::vector<u8> data) {
+            if (opcode == 1) {
+                const std::string line(data.begin(), data.end());
+                if (line.rfind("owner ", 0) == 0) {
+                    owner = std::strtoull(line.c_str() + 6, nullptr, 10);
+                    for (const auto& other : members)
+                        if (other->id) text(*other, "owner " + std::to_string(owner));
+                } else {
+                    m.id = ++ids;
+                    if (!owner) owner = m.id;
+                    text(m, "room 123456 " + std::to_string(m.id) + " " + std::to_string(owner));
+                }
+            } else if (opcode == 2 && data.size() > 8) {
+                u64 to = 0;
+                std::memcpy(&to, data.data(), 8);
+                std::memcpy(data.data(), &m.id, 8);
+                for (const auto& other : members)
+                    if (other->id == to) frame(*other, 2, data);
+            }
+        }
+        void update() {
+            net::TcpStream fresh;
+            while (listener.accept(fresh)) {
+                if (!refuse) {
+                    members.push_back(std::make_unique<Member>());
+                    members.back()->stream = std::move(fresh);
+                }
+                fresh = {};
+            }
+            for (size_t i = 0; i < members.size();) {
+                Member& m = *members[i];
+                u8 buffer[4096];
+                i32 got = 0;
+                while ((got = m.stream.receive(buffer, sizeof(buffer))) > 0) m.in.insert(m.in.end(), buffer, buffer + got);
+                if (got < 0) {
+                    remove(i);
+                    continue;
+                }
+                if (!m.open) {
+                    static constexpr char kEnd[] = "\r\n\r\n";
+                    const auto end = std::search(m.in.begin(), m.in.end(), kEnd, kEnd + 4);
+                    if (end != m.in.end()) {
+                        m.in.erase(m.in.begin(), end + 4);
+                        const std::string answer = "HTTP/1.1 101 Switching Protocols\r\n\r\n";
+                        m.stream.send(answer.data(), static_cast<u32>(answer.size()));
+                        m.open = true;
+                    }
+                }
+                while (m.open && m.in.size() >= 6) { // masked frames
+                    size_t size = m.in[1] & 0x7F, head = 2;
+                    if (size == 126) size = static_cast<size_t>(m.in[2]) << 8 | m.in[3], head = 4;
+                    if (m.in.size() < head + 4 + size) break;
+                    std::vector<u8> data(m.in.begin() + static_cast<std::ptrdiff_t>(head + 4), m.in.begin() + static_cast<std::ptrdiff_t>(head + 4 + size));
+                    for (size_t k = 0; k < size; ++k) data[k] ^= m.in[head + (k & 3)];
+                    const u8 opcode = m.in[0] & 0x0F;
+                    m.in.erase(m.in.begin(), m.in.begin() + static_cast<std::ptrdiff_t>(head + 4 + size));
+                    message(m, opcode, std::move(data));
+                }
+                ++i;
+            }
+        }
+    };
+    struct Player {
+        game::MatchService match;
+        u32 next = 0;
+        bool stopped = false;
+        void step() {
+            if (stopped) return;
+            match.update(nowSeconds());
+            session::Session& s = match.session();
+            if (s.state() != session::SessionState::Running) {
+                next = 0;
+                return;
+            }
+            std::vector<u8> bytes;
+            if (s.takeJoinSnapshot(bytes)) next = s.joinTick();
+            for (u32 i = 0, n = s.catchingUp() ? 100 : 1; i < n; ++i) {
+                if (s.snapshotWanted()) s.provideSnapshot(next, {1, 2, 3, 4});
+                if (!s.canExecute(next)) return;
+                s.tickExecuted(next, next);
+                s.submitLocalInput(next + s.inputDelay(), {});
+                ++next;
+            }
+        }
+    };
+    net::startup();
+    Relay relay;
+    constexpr u16 kPort = 27963;
+    TEST_CHECK(relay.listener.open(kPort, true));
+    Player players[3];
+    game::MatchServiceConfig config;
+    config.gameName = "mealkit_tests relay_connection_breaks";
+    config.relayUrl = "ws://127.0.0.1:" + std::to_string(kPort);
+    for (Player& p : players) p.match.init(config);
+    const auto pump = [&](f64 seconds, auto&& done) {
+        for (const f64 until = nowSeconds() + seconds; nowSeconds() < until && !done(); sleepSeconds(0.001)) {
+            relay.update();
+            for (Player& p : players) p.step();
+        }
+        return done();
+    };
+    const auto running = [&](const Player& p) { return p.match.phase() == game::MatchPhase::Running && p.next > 0 && !p.match.session().catchingUp(); };
+    TEST_CHECK(players[0].match.host(0, 3) && pump(5.0, [&] { return players[0].match.phase() == game::MatchPhase::Lobby; }));
+    for (u32 i = 1; i < 3; ++i) TEST_CHECK(players[i].match.join("123456") && pump(5.0, [&] { return players[0].match.session().lobbyPlayerCount() == i + 1; }));
+    TEST_CHECK(pump(5.0, [&] { return players[2].match.phase() == game::MatchPhase::Lobby; }) && players[0].match.start());
+    TEST_CHECK(pump(5.0, [&] { return running(players[0]) && running(players[1]) && running(players[2]); }));
+    pump(1.5, [] { return false; }); // the succession list
+    // A player's line breaks, and the relay can't be reached at first
+    relay.refuse = true;
+    relay.drop(2);
+    TEST_CHECK(pump(3.0, [&] { return players[1].match.phase() == game::MatchPhase::Connecting; }));
+    pump(1.5, [] { return false; });
+    relay.refuse = false;
+    TEST_CHECK(pump(8.0, [&] { return running(players[1]) && players[1].match.session().joinTick() > 0; }));
+    TEST_CHECK(players[1].match.session().localPlayer() == 1 && players[0].match.isHost() && !players[1].match.isHost() && players[1].match.usesRelay());
+    TEST_CHECK(players[1].match.roomCode() == 123456);
+    pump(1.5, [] { return false; });
+    // The host's line breaks while its app is in the background: another one takes over, and the old host finds them
+    players[0].match.setAway(true);
+    players[0].stopped = true;
+    relay.update();
+    relay.drop(1);
+    TEST_CHECK(pump(9.0, [&] { return players[1].match.isHost() || players[2].match.isHost(); }));
+    pump(1.5, [] { return false; });
+    players[0].stopped = false;
+    players[0].match.setAway(false);
+    TEST_CHECK(pump(10.0, [&] { return running(players[0]) && players[0].match.session().joinTick() > 0; }));
+    u32 hosts = 0;
+    for (const Player& p : players) hosts += p.match.isHost();
+    TEST_CHECK(hosts == 1 && !players[0].match.isHost() && players[0].match.session().localPlayer() == 0);
+    const u32 at = players[0].next;
+    TEST_CHECK(pump(5.0, [&] { return players[0].next > at + 50 && players[1].next > at + 50 && players[2].next > at + 50; }));
+    for (const Player& p : players) TEST_CHECK(!p.match.session().desynced() && p.match.session().connectedMask() == 7u);
+    for (Player& p : players) p.match.leave();
+    net::cleanup();
+}
+#endif
+
 TEST_CASE(game, word_filter) {
     game::WordFilter words;
     words.addText("# a comment\nfoo\nbarn*\n*muck*\n!muckle   # a real word\n*\xEC\x8B\x9C\xEB\xB0\x9C*\n!\xEC\x8B\x9C\xEB\xB0\x9C\xEC\xA0\x90*\ncaf\xC3\xA9\n");

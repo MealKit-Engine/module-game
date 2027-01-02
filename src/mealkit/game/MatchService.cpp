@@ -51,6 +51,7 @@ void MatchService::init(const MatchServiceConfig& config) {
     m_net.setConditions(config.conditions);
     m_net.setEncryption(config.encrypt);
     m_net.setAutoDelay(config.autoDelay);
+    m_net.setAwayPause(config.awayPause);
     m_net.setContentParts(config.contentParts);
     m_net.setPacks(config.packs);
     m_net.setBuild(config.build.simVersion, config.build.gameVersion);
@@ -98,6 +99,14 @@ bool MatchService::setLocalPlayers(u32 count) {
 #endif
     m_local.setLocalPlayers(count);
     return true;
+}
+
+void MatchService::setAway(bool away) {
+#if MEALKIT_HAS_NET
+    m_net.setAway(away);
+#else
+    (void)away;
+#endif
 }
 
 bool MatchService::fail(const std::string& message) {
@@ -246,7 +255,8 @@ void MatchService::leaveRelay() {
     // The room goes to the lockstep successor before the session sends its handoff (the transport keeps the connection until then)
     if (m_relayed && m_net.isHost()) m_relay.setOwner(m_net.successorAddress().userId);
     m_relay.leave();
-    m_relayed = false;
+    m_relayed = m_relayBack = false;
+    m_relayCode = 0;
     m_announcedCode = 0;
 }
 
@@ -261,6 +271,25 @@ void MatchService::updateRelay() {
         } else if (m_relay.state() == net::RelayRoom::State::InRoom) {
             if (m_relay.isOwner()) m_net.hostWith(m_relay.createTransport(), m_maxPlayers, m_config.inputDelay);
             else m_net.joinWith(m_relay.createTransport(), m_relay.ownerAddress());
+        }
+    }
+    if (m_relayed && m_relay.state() == net::RelayRoom::State::InRoom) m_relayCode = m_relay.code();
+    // The connection to the relay broke in a lobby or match (the app was in the background, the phone went from Wi-Fi to mobile data): back into the same
+    // room, and into the match that went on there. The session gives up after a while (phase Ended)
+    if (m_relayed && m_relayCode && !m_relayBack && m_relay.state() == net::RelayRoom::State::Failed && m_net.connectionLost()) {
+        MEALKIT_WARN("The connection to the relay broke: going back to the room");
+        m_relayBack = true;
+        m_relayRetry = m_now;
+    }
+    if (m_relayBack) {
+        if (m_net.state() != session::SessionState::Connecting) {
+            m_relayBack = false;
+        } else if (m_relay.state() == net::RelayRoom::State::InRoom) {
+            m_relayBack = false;
+            m_net.rejoinWith(m_relay.createTransport(), m_relay.ownerAddress());
+        } else if (m_relay.state() == net::RelayRoom::State::Failed && m_now >= m_relayRetry) {
+            m_relayRetry = m_now + 1.0;
+            m_relay.join(m_config.relayUrl, m_relayCode, m_config.gameName);
         }
     }
     m_net.update(m_now);
