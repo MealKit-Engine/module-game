@@ -43,6 +43,7 @@ MEALKIT_STRUCT(SubtitleLineVm) {
 };
 MEALKIT_VIEWMODEL(SubtitlesVm) {
     MEALKIT_LIST(SubtitleLineVm, lines, 4, "Subtitle lines");
+    MEALKIT_FIELD(bool, raised, false, "A dialogue box is open at the bottom of the screen: the lines stand above it");
 };
 inline constexpr const char* kSubtitleScreen = "ui/subtitles.ui"; // relative to assets
 inline constexpr i32 kSubtitleLayer = 5;                         // above HUD, below menus
