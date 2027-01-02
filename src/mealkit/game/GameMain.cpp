@@ -717,6 +717,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
     // Debug UI (F1): dev builds only (shipping build.bat Export has no ImGui). Created when first turned on (reads fonts)
     debug::ImGuiLayer debugUi;
     bool debugUiReady = false, debugUiShown = false, debugFingers = false;
+    bool numbersOpen = false; // on a phone: the window with the numbers is more than its title bar
     // Dev console (F2): types commands of devCommands (game/DevCommands.h)
     bool consoleShown = false, consoleFocus = false;
     char consoleInput[256] = {};
@@ -1126,10 +1127,15 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
             if (debugUiShown) {
                 debugUi.newFrame();
                 const ImVec2 screen(static_cast<f32>(window.width()), static_cast<f32>(window.height()));
-                if (input.touch()) // the corners have the notch, the stick and the buttons
-                    ImGui::SetNextWindowPos(ImVec2(screen.x * 0.5f, input.safeArea().top + 10.0f), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.0f));
-                else ImGui::SetNextWindowPos(ImVec2(10.0f, screen.y - 10.0f), ImGuiCond_Always, ImVec2(0.0f, 1.0f)); // bottom left (the game window is top left)
-                if (ImGui::Begin("MealKit", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+                if (input.touch()) { // the corners have the notch, the stick and the buttons: a title bar at the bottom that a tap opens
+                    ImGui::SetNextWindowPos(ImVec2(screen.x * 0.5f, screen.y - input.safeArea().bottom - 10.0f), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+                    ImGui::SetNextWindowCollapsed(!numbersOpen, ImGuiCond_Always);
+                } else {
+                    ImGui::SetNextWindowPos(ImVec2(10.0f, screen.y - 10.0f), ImGuiCond_Always, ImVec2(0.0f, 1.0f)); // bottom left (the game window is top left)
+                }
+                const bool numbers = ImGui::Begin("MealKit", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+                if (input.touch() && ImGui::IsItemClicked()) numbersOpen = !numbersOpen; // the title bar
+                if (numbers) {
                     ImGui::TextUnformatted(perfText.c_str());
                     if (!input.touch()) {
                         ImGui::TextDisabled("F1: hide | F2: console | V: vsync | F9: bug report | F12: screenshot");
