@@ -58,7 +58,8 @@ public:
         m_shadowStatus = {};
         if (options.shadow) {
             m_shadow = std::make_unique<World>();
-            reset(*m_shadow, 1u); // the thread count doesn't affect results
+            const log::Quiet quiet; // the same match start again: what the real World said (a scene without an area) isn't said twice
+            reset(*m_shadow, 1u);   // the thread count doesn't affect results
             m_shadowStatus.enabled = true;
         }
         m_previous = m_world->state;

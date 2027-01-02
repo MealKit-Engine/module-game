@@ -1796,6 +1796,24 @@ TEST_CASE(game, split_views_and_pads) {
 }
 #endif
 
+// The shadow World is the same match start a second time: what it warns about was said by the real one
+TEST_CASE(game, shadow_start_warns_once) {
+    static int warnings, errors;
+    warnings = errors = 0;
+    log::setSink([](log::Level level, double, const char*) { warnings += level == log::Level::Warn, errors += level == log::Level::Error; });
+    game::PlayOptions options;
+    options.shadow = true;
+    game::Simulation<FakeWorld> sim;
+    sim.start(options, 1.0f / 30.0f, [](FakeWorld& w, u32 threads) {
+        w.reset(threads);
+        MEALKIT_WARN("a warning of the match start");
+        MEALKIT_ERROR("an error of the match start");
+    });
+    MEALKIT_WARN("after it"); // heard again
+    log::setSink(nullptr);
+    TEST_CHECK(warnings == 2 && errors == 2);
+}
+
 TEST_CASE(game, simulation_shadow_and_rewind) {
     { // normal: the shadow simulation is quiet and rewinding and rerunning matches the recording
         net::LockstepSession session;
