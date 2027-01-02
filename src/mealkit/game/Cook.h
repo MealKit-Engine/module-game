@@ -26,9 +26,12 @@
 // Sound: plain PCM/float WAVs are packed as Ogg Vorbis at the project's `shippedSoundQuality`, for the browser as IMA ADPCM (same path; the decoder
 // goes by content). `soundCodecDesktop`, `soundCodecAndroid` and `soundCodecWeb` choose another codec, and `compress` lines in sounds.events one
 // per event (clipCodecs). A WAV that wouldn't get smaller, or isn't plain PCM/float, goes in as it is. Opus needs a game that links
-// mealkit_audio_opus. Phones get the desktop's pack unless the project has soundCodecAndroid (--cook-android).
+// mealkit_audio_opus. Android uses soundCodecAndroid when the project has it, iOS always the desktop's.
 //
-// Sprites (desktop cook): PNGs under the project's `compressedSprites` are packed as BC7 with their mips (same path; render/Sprites.h
+// Phones and tablets (--cook-android, --cook-ios): model, material and sprite textures are ASTC 4x4 instead of BC7/BC5, which their
+// chips can't read. A desktop's pack plays there too, but each texture is unpacked to four times the memory while loading.
+//
+// Sprites (not for browsers): PNGs under the project's `compressedSprites` are packed as BC7 (phones: ASTC) with their mips (same path; render/Sprites.h
 // SpriteTextures goes by content), except small ones and those a .ui file names. They come from build/cache/textures when made before.
 //
 // Web (--cook-web, the browser export): the pack is downloaded before the game starts, so it's cooked smaller. Plain PCM/float WAVs
@@ -40,7 +43,7 @@
 // puts each character's pictures and sounds together. Chunks are numbered in the order listed, and download in that order.
 namespace mealkit::game {
 
-enum class CookTarget : u8 { Desktop, Android, Web };
+enum class CookTarget : u8 { Desktop, Android, Web, Ios };
 
 // false if the project can't be read or the pack can't be written (missing referenced files are warnings). Only in builds with
 // MEALKIT_ASSET_IMPORT (dev builds); elsewhere it returns false with a message

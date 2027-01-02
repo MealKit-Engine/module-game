@@ -109,9 +109,12 @@ void TouchControls::update(ui::System& ui, const Input& input, const PadState& g
         m_looked = true;
         m_exists = !findAsset(std::string("assets/") + kTouchScreen).empty();
     }
-    if (!ui.isOpen(m_screen)) m_screen = ui::kNoScreen; // closeAll
+    if (m_screen != ui::kNoScreen && !ui.isOpen(m_screen)) { // closeAll
+        m_screen = ui::kNoScreen;
+        ui.setTouchControls({});
+    }
     if (!wanted || !m_exists) {
-        if (m_screen != ui::kNoScreen) ui.close(m_screen);
+        if (m_screen != ui::kNoScreen) ui.close(m_screen), ui.setTouchControls({});
         m_screen = ui::kNoScreen;
         m_held.clear();
         m_looked = m_looked && wanted; // the next match looks again: the file may be new
@@ -120,6 +123,14 @@ void TouchControls::update(ui::System& ui, const Input& input, const PadState& g
     if (m_screen == ui::kNoScreen) {
         m_screen = ui.open(kTouchScreen, kTouchLayer);
         ui.bind(m_screen, m_vm);
+        m_untilNames = 0;
+    }
+    if (m_untilNames-- == 0) { // what "<action:jump>" in a text shows. Not every frame, for its strings; often until the screen is laid out
+        std::vector<std::string> names;
+        for (const ui::NodeBox& box : ui.boxes(m_screen))
+            if (box.visible && (isStick(box.name) || buttonOf(box.name))) names.push_back(box.name);
+        m_untilNames = names.empty() ? 0 : 15;
+        ui.setTouchControls(std::move(names));
     }
     m_pad.connected = true;
     for (Held& h : m_held) h.here = false;
