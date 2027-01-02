@@ -213,6 +213,9 @@ void Frontend::update(f64 now, f64 dt, const Input& input, bool padAllowed, Game
         m_ui.close(m_subtitleScreen);
         m_subtitleScreen = ui::kNoScreen;
     }
+    m_subtitleVm.raised = false;
+    if (showSubtitles) // a sound's caption would cover the line somebody says (the dialogue module's screen, by its file name)
+        for (const ui::ScreenId s : m_ui.screens()) m_subtitleVm.raised |= m_ui.info(s).path.ends_with("/dialogue_box.ui");
     m_subtitleVm.linesCount = 0;
     const auto& staged = m_stageCues.subtitles(); // the running cutscene's, below those of sounds
     const size_t all = subtitles.size() + staged.size(), most = m_subtitleVm.lines.size();
