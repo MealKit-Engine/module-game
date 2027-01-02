@@ -442,6 +442,7 @@ int runHeadless(int argc, char** argv) {
     autoDelay.enabled = autoDelay.enabled && !options.delayGiven; // --delay: fixed
 #if MEALKIT_HAS_NET
     session.setAutoDelay(autoDelay);
+    session.setAwayPause(data.project.settings.awayPauseSeconds);
 #endif
     if (options.localPlayers != 1 && (options.localPlayers > std::max(1u, options.maxPlayers) || !session.setLocalPlayers(options.localPlayers))) {
         MEALKIT_ERROR("--local-players %u: this game has room for %u on one PC", options.localPlayers, std::min(options.maxPlayers, session::kMaxLocalPlayers));
@@ -504,6 +505,7 @@ int runHeadless(int argc, char** argv) {
             exitCode = 3;
             break;
         }
+        if (sim.started() && session.state() == session::SessionState::Connecting) sim.stop(); // was away: into the running match again
         if (!sim.started() && session.state() == session::SessionState::Running) {
             sim.start(play, tickDt(), [&](World& world, u32 physicsThreads) {
                 start(world, matchInfo(session), physicsThreads);
@@ -527,6 +529,15 @@ int runHeadless(int argc, char** argv) {
                 if (scenario) scenario->afterTick(scenarioTick, &world.state);
                 ++scenarioTick;
             });
+#if MEALKIT_HAS_NET
+        if (options.awayAtTick && sim.started() && sim.nextTick() >= options.awayAtTick) {
+            MEALKIT_WARN("--away-at %u: stopping for %.1f s", options.awayAtTick, options.awaySeconds);
+            options.awayAtTick = 0;
+            session.setAway(true);
+            sleepSeconds(options.awaySeconds);
+            session.setAway(false);
+        }
+#endif
         // Simulated crash: only the first successor host, the moment it passes this tick (later successors don't crash)
         if (options.abortHostTick && session.isHost() && session.hostMigrations() == 1 && sim.started() &&
             tickBefore <= options.abortHostTick && sim.nextTick() > options.abortHostTick) {

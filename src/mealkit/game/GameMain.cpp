@@ -67,6 +67,7 @@
 #include "mealkit/core/AllocCount.h"
 #include "mealkit/debug/ImGuiLayer.h"
 
+#include <functional>
 #include <imgui.h>
 #endif
 
@@ -82,6 +83,12 @@
 
 namespace mealkit::game {
 namespace {
+// Window::setSuspendHandler (engine 0.9.129 on)
+template <class SomeWindow, class Handler>
+void onSuspend(SomeWindow& window, Handler&& handler) {
+    if constexpr (requires { window.setSuspendHandler(handler); }) window.setSuspendHandler(handler);
+}
+
 
 // Prints min-spec hardware measurement results in a shape that's easy to copy into the CHANGELOG.
 int printSystemInfo() {
@@ -522,6 +529,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
 #endif
         std::copy(std::begin(data.contentParts), std::end(data.contentParts), std::begin(c.contentParts));
         for (const PackManifest& m : mountedPackManifests()) c.packs.push_back({m.id, m.version});
+        c.awayPause = project.settings.awayPauseSeconds;
         c.autoDelay = autoDelayOf(project.settings, 1000.0f / static_cast<f32>(reflect::tickRate()));
         c.autoDelay.enabled = c.autoDelay.enabled && !opt.delayGiven; // --delay: fixed
 #if MEALKIT_HAS_NET
@@ -893,6 +901,12 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
         MEALKIT_ZONE("Wait for the graphics card");
         renderer.waitForFrame();
     };
+    onSuspend(window, [&](bool away) { // a phone app in the background: pumpMessages returns when it is in front again
+        matches.setAway(away);
+#if MEALKIT_HAS_AUDIO
+        if (away) audio.setMuted(true); // the loop unmutes it
+#endif
+    });
     while (waited(), pumped()) {
         if (win.touch) window.input().setTouch(true);
         if (!win.playInput.empty()) playInput(window, win.playInput, frameCount);
@@ -1089,7 +1103,7 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
             renderer.setDecals(project.settings.decals || render::hasDecals(sceneAreas)); // decal objects need no project setting
             { // the game's view code (GameInstance::render) and what the engine adds to its draw list
             MEALKIT_ZONE("Draw list");
-            views.build(*game, ctx, front, photo.gameTime(now), [&](render::FrameParams& frame, render::DrawList& list) {
+            const auto addEngineParts = [&](render::FrameParams& frame, render::DrawList& list) {
                 addEffects(feedback, renderer, frame, list, ctx.view); // effects from the feedback table (drawn after opaque 3D)
                 feedback.addDistortions(list); // rings from `shockwave` rows: only while one is alive
                 if (project.settings.decals) feedback.addDecals(list); // pictures left by `decal` rows (needs Renderer::setDecals, applyRenderStyle)
@@ -1097,7 +1111,9 @@ int runGame(MatchOptions opt, const WindowOptions& win, const GameMainSpec& spec
                 sceneWater.add(sceneAreas, renderer, ctx.view, frame, list);
                 frame.time = static_cast<f32>(std::fmod(photo.gameTime(now), 4096.0)); // wind sway (wraps within f32 precision)
                 applyViewStyle(project.settings, frame); // procedural sky, automatic exposure
-            });
+            };
+            // By reference: std::function would copy the captures to the heap every frame
+            views.build(*game, ctx, front, photo.gameTime(now), std::ref(addEngineParts));
             }
 #if MEALKIT_LIVE
             aheadOfCamera = aheadOf(views.frame());
